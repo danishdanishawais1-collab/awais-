@@ -1,0 +1,8 @@
+{
+  "name": "Awais Digital Studio — Premium Digital & Web Experience",
+  "description": "Professional digital services studio specializing in high-performance web development, WordPress, e-commerce, brand identity, and AI-powered solutions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
