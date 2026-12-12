@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { User as FirebaseUser } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
 import {
   DEFAULT_FAQS,
   DEFAULT_KNOWLEDGE_BASE,
@@ -42,51 +41,6 @@ const StudioDataContext = createContext<StudioDataContextValue | null>(null);
 const ADMIN_EMAIL = 'danishdanishawais1@gmail.com';
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
-function decodeFirestoreValue(val: any): any {
-  if (!val || typeof val !== 'object') return null;
-  if ('stringValue' in val) return val.stringValue;
-  if ('booleanValue' in val) return Boolean(val.booleanValue);
-  if ('integerValue' in val) return Number(val.integerValue);
-  if ('doubleValue' in val) return Number(val.doubleValue);
-  if ('nullValue' in val) return null;
-  if ('timestampValue' in val) return val.timestampValue;
-  if ('arrayValue' in val) {
-    return Array.isArray(val.arrayValue?.values)
-      ? val.arrayValue.values.map(decodeFirestoreValue)
-      : [];
-  }
-  if ('mapValue' in val) {
-    const out: Record<string, any> = {};
-    const fields = val.mapValue?.fields || {};
-    for (const [k, v] of Object.entries(fields)) {
-      out[k] = decodeFirestoreValue(v);
-    }
-    return out;
-  }
-  return null;
-}
-
-async function fetchPublicCollectionRest<T>(collectionName: string, pageSize = 50): Promise<T[]> {
-  if (!firebaseConfig.projectId || !firebaseConfig.apiKey) return [];
-  const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
-  const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${dbId}/documents/${collectionName}?pageSize=${pageSize}&key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-  const resp = await fetch(url);
-  if (!resp.ok) return [];
-  const json = (await resp.json()) as { documents?: Array<{ fields?: Record<string, any> }> };
-  if (!Array.isArray(json.documents)) return [];
-  return json.documents.map((d) => decodeFirestoreValue({ mapValue: { fields: d.fields || {} } }) as T);
-}
-
-async function fetchPublicDocRest<T>(collectionName: string, docId: string): Promise<T | null> {
-  if (!firebaseConfig.projectId || !firebaseConfig.apiKey) return null;
-  const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
-  const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${dbId}/documents/${collectionName}/${docId}?key=${encodeURIComponent(firebaseConfig.apiKey)}`;
-  const resp = await fetch(url);
-  if (!resp.ok) return null;
-  const json = (await resp.json()) as { fields?: Record<string, any> };
-  return decodeFirestoreValue({ mapValue: { fields: json.fields || {} } }) as T;
-}
-
 export const StudioDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [services, setServices] = useState<ServiceItem[]>(DEFAULT_SERVICES);
   const [packages, setPackages] = useState<ServicePackage[]>(DEFAULT_PACKAGES);
@@ -103,43 +57,45 @@ export const StudioDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const authUnsubRef = useRef<(() => void) | null>(null);
   const authInitStartedRef = useRef(false);
 
+  // Public visitors load dynamic CMS overrides through /api/public-data (never directly from Firestore)
   const refreshPublicData = useCallback(async () => {
     if (typeof window === 'undefined') return;
     try {
-      const [srvList, pkgList, portList, testList, faqList, kbList, pubSettings] =
-        await Promise.allSettled([
-          fetchPublicCollectionRest<ServiceItem>('services', 30),
-          fetchPublicCollectionRest<ServicePackage>('packages', 10),
-          fetchPublicCollectionRest<PortfolioItem>('projects_showcase', 50),
-          fetchPublicCollectionRest<Testimonial>('testimonials', 25),
-          fetchPublicCollectionRest<FaqItem>('faqs', 25),
-          fetchPublicCollectionRest<KnowledgeDoc>('knowledge_base', 35),
-          fetchPublicDocRest<StudioSettings>('settings', 'public'),
-        ]);
+      const resp = await fetch('/api/public-data', { cache: 'default' });
+      if (!resp.ok) return;
+      const data = (await resp.json()) as {
+        services?: ServiceItem[];
+        packages?: ServicePackage[];
+        portfolio?: PortfolioItem[];
+        testimonials?: Testimonial[];
+        faqs?: FaqItem[];
+        knowledgeBase?: KnowledgeDoc[];
+        settings?: StudioSettings;
+      };
 
-      if (srvList.status === 'fulfilled' && srvList.value.length > 0) {
-        setServices([...srvList.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+      if (Array.isArray(data.services) && data.services.length > 0) {
+        setServices([...data.services].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
       }
-      if (pkgList.status === 'fulfilled' && pkgList.value.length > 0) {
-        setPackages([...pkgList.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+      if (Array.isArray(data.packages) && data.packages.length > 0) {
+        setPackages([...data.packages].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
       }
-      if (portList.status === 'fulfilled' && portList.value.length > 0) {
-        setPortfolio([...portList.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+      if (Array.isArray(data.portfolio) && data.portfolio.length > 0) {
+        setPortfolio([...data.portfolio].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
       }
-      if (testList.status === 'fulfilled' && testList.value.length > 0) {
-        const approved = testList.value
+      if (Array.isArray(data.testimonials) && data.testimonials.length > 0) {
+        const approved = data.testimonials
           .filter((t) => t.approved !== false)
           .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         if (approved.length > 0) setTestimonials(approved);
       }
-      if (faqList.status === 'fulfilled' && faqList.value.length > 0) {
-        setFaqs([...faqList.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+      if (Array.isArray(data.faqs) && data.faqs.length > 0) {
+        setFaqs([...data.faqs].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
       }
-      if (kbList.status === 'fulfilled' && kbList.value.length > 0) {
-        setKnowledgeBase([...kbList.value].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+      if (Array.isArray(data.knowledgeBase) && data.knowledgeBase.length > 0) {
+        setKnowledgeBase([...data.knowledgeBase].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
       }
-      if (pubSettings.status === 'fulfilled' && pubSettings.value) {
-        setSettings((prev) => ({ ...prev, ...pubSettings.value }));
+      if (data.settings) {
+        setSettings((prev) => ({ ...prev, ...data.settings }));
       }
     } catch {
       // Keep bundled defaults seamlessly
@@ -148,7 +104,6 @@ export const StudioDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
-  // Refresh public CMS content smoothly after paint / idle without blocking First Paint
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (window.location.pathname.startsWith('/admin')) {
@@ -168,16 +123,30 @@ export const StudioDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return () => window.clearTimeout(handle);
   }, [refreshPublicData]);
 
-  // Dynamically load Firebase Auth + Firestore SDK ONLY when /admin requests it
+  // Dynamically load Firebase Auth + Firestore SDK ONLY when /admin or /admin/health requests it
   const initAdminSession = useCallback(async () => {
     if (authInitStartedRef.current) return;
     authInitStartedRef.current = true;
     try {
-      const [{ auth, db }, { onAuthStateChanged }, { doc, getDoc }] = await Promise.all([
-        import('../lib/firebase'),
-        import('firebase/auth'),
-        import('firebase/firestore'),
-      ]);
+      const [{ auth, db, isFirebaseConfigured }, { getRedirectResult, onAuthStateChanged }, { doc, getDoc }] =
+        await Promise.all([
+          import('../lib/firebase'),
+          import('firebase/auth'),
+          import('firebase/firestore'),
+        ]);
+
+      if (!isFirebaseConfigured || !auth || !db) {
+        setAuthReady(true);
+        setIsAdminUser(false);
+        return;
+      }
+
+      // Resolve any pending Google redirect login seamlessly
+      try {
+        await getRedirectResult(auth);
+      } catch {
+        // Redirect errors are surfaced via admin login state if needed
+      }
 
       const unsub = onAuthStateChanged(auth, async (fbUser) => {
         setUser(fbUser);
@@ -211,15 +180,16 @@ export const StudioDataProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const logoutAdmin = useCallback(async () => {
-    const [{ auth }, { signOut }] = await Promise.all([
+    const [{ auth, isFirebaseConfigured }, { signOut }] = await Promise.all([
       import('../lib/firebase'),
       import('firebase/auth'),
     ]);
-    await signOut(auth);
+    if (isFirebaseConfigured && auth) {
+      await signOut(auth);
+    }
     setIsAdminUser(false);
   }, []);
 
-  // Admin session inactivity timeout (30 mins)
   useEffect(() => {
     if (!user || !isAdminUser) return;
     let timer: number;

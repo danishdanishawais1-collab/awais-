@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, Check, Loader2, Mail, MapPin, MessageCircle } from 'lucide-react';
 import { useStudioData } from '../context/StudioDataContext';
 import { PageHead } from '../components/PageHead';
 import { MaskedHeadline, Reveal, StudioButton } from '../components/MotionPrimitives';
+import { TurnstileWidget, type TurnstileWidgetHandle } from '../components/TurnstileWidget';
 
 const BUDGET_RANGES = [
   'Under $450 (Logo / Small update)',
@@ -27,22 +28,32 @@ export const ContactPage: React.FC = () => {
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [service, setService] = useState(
     preselectedService || serviceOptions[0] || 'Logo & Brand Identity Design',
   );
   const [budget, setBudget] = useState(BUDGET_RANGES[1]);
   const [message, setMessage] = useState('');
   const [websiteHoneypot, setWebsiteHoneypot] = useState(''); // Spam honeypot
-  const [humanChallenge, setHumanChallenge] = useState('');
-  // Deterministic initial check so SSR and client hydration always match cleanly
-  const challengePair = { a: 4, b: 3, answer: 7 };
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileRef = useRef<TurnstileWidgetHandle | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [showWhatsappOnError, setShowWhatsappOnError] = useState(false);
   const [shakeForm, setShakeForm] = useState(false);
 
+  const turnstileSiteKey = (
+    import.meta.env.VITE_TURNSTILE_SITE_KEY ||
+    settings.turnstileSiteKey ||
+    ''
+  ).trim();
+
   const cleanWa = settings.whatsapp.replace(/[^0-9]/g, '');
+  const waDirectUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
+    'Hello Awais Digital Studio, I would like to discuss a project.',
+  )}`;
 
   const seo = settings.seoPages?.['/contact'] || {
     title: 'Contact | Awais Digital Studio',
@@ -50,8 +61,9 @@ export const ContactPage: React.FC = () => {
       'Start a project or ask a question. Reach Awais Digital Studio by form, email, or WhatsApp.',
   };
 
-  const triggerError = (msg: string) => {
+  const triggerError = (msg: string, showWhatsapp = false) => {
     setErrorMsg(msg);
+    setShowWhatsappOnError(showWhatsapp);
     setShakeForm(true);
     window.setTimeout(() => setShakeForm(false), 450);
   };
@@ -59,6 +71,7 @@ export const ContactPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setShowWhatsappOnError(false);
 
     // Honeypot check
     if (websiteHoneypot.trim() !== '') {
@@ -66,17 +79,9 @@ export const ContactPage: React.FC = () => {
       return;
     }
 
-    // Client-side rate limiting
-    try {
-      const lastSent = Number(localStorage.getItem('awais_last_inquiry_ts') || '0');
-      if (Date.now() - lastSent < 15000) {
-        triggerError('Please wait a few seconds before sending another inquiry.');
-        return;
-      }
-    } catch {}
-
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
+    const trimmedPhone = phone.trim();
     const trimmedMessage = message.trim();
 
     if (trimmedName.length < 2) {
@@ -91,68 +96,65 @@ export const ContactPage: React.FC = () => {
       triggerError('Please share a short note about your project (at least 10 characters).');
       return;
     }
-    if (Number(humanChallenge.trim()) !== challengePair.answer) {
-      triggerError(`Please solve the quick check: ${challengePair.a} + ${challengePair.b}.`);
+    if (turnstileSiteKey && !turnstileToken) {
+      triggerError('Please complete the human check');
       return;
     }
 
     setSubmitting(true);
 
     try {
-      // 1. Dynamically load Firebase SDK only on actual form submit
-      try {
-        const [{ addDoc, collection, serverTimestamp }, { db }] = await Promise.all([
-          import('firebase/firestore'),
-          import('../lib/firebase'),
-        ]);
-        await addDoc(collection(db, 'inquiries'), {
-          name: trimmedName,
-          email: trimmedEmail,
-          service,
-          budget,
-          message: trimmedMessage,
-          status: 'New',
-          source: 'Contact form',
-          sourcePage: window.location.pathname,
-          createdAt: serverTimestamp(),
-        });
-      } catch (fsErr) {
-        console.warn('Firestore inquiry write note:', fsErr);
-      }
-
-      // 2. Dispatch server notification + visitor auto-confirmation
-      const res = await fetch('/api/inquiries', {
+      const res = await fetch('/api/inquiry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: trimmedName,
           email: trimmedEmail,
+          phone: trimmedPhone || undefined,
           service,
           budget,
           message: trimmedMessage,
           website: websiteHoneypot,
+          turnstileToken: turnstileToken || undefined,
+          sourcePage: '/contact',
         }),
       });
 
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        code?: string;
+        error?: string;
+      };
+
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || 'Could not send inquiry right now.');
+        turnstileRef.current?.reset();
+        if (res.status === 403 || data.code === 'turnstile_failed') {
+          triggerError('Please complete the human check');
+          return;
+        }
+        if (res.status === 429 || data.code === 'rate_limited') {
+          triggerError('Too many attempts, try later', true);
+          return;
+        }
+        if (res.status === 400 && data.error) {
+          triggerError(data.error);
+          return;
+        }
+        triggerError('Something went wrong, please message me on WhatsApp', true);
+        return;
       }
 
-      try {
-        localStorage.setItem('awais_last_inquiry_ts', String(Date.now()));
-      } catch {}
-
+      turnstileRef.current?.reset();
       setSubmitted(true);
-    } catch (err: any) {
-      triggerError(
-        err?.message ||
-          `Something went wrong while sending. Please message me on WhatsApp at ${settings.phone}.`,
-      );
+    } catch {
+      turnstileRef.current?.reset();
+      triggerError('Something went wrong, please message me on WhatsApp', true);
     } finally {
       setSubmitting(false);
     }
   };
+
+  const submitDisabled = submitting || (Boolean(turnstileSiteKey) && !turnstileToken);
 
   return (
     <>
@@ -189,9 +191,7 @@ export const ContactPage: React.FC = () => {
 
                 <div className="space-y-5">
                   <a
-                    href={`https://wa.me/${cleanWa}?text=${encodeURIComponent(
-                      'Hello Awais Digital Studio, I would like to discuss a project.',
-                    )}`}
+                    href={waDirectUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="flex items-center justify-between gap-4 p-4 rounded-[10px] bg-[#0B1F3A] text-white hover:bg-[#07152B] transition-all duration-75 active:scale-[0.98] min-h-[56px]"
@@ -252,7 +252,7 @@ export const ContactPage: React.FC = () => {
                     </div>
                     <h2 className="font-display text-3xl text-[#0B1F3A]">Inquiry received</h2>
                     <p className="text-sm sm:text-base text-[#5B6B82] leading-relaxed">
-                      Thank you, {name}. Your message has been saved and sent to {settings.email}. Expect a personal reply within 24 hours.
+                      Thank you, {name}. Thanks, I received your inquiry and will reply within 24 hours.
                     </p>
                     <div className="pt-2">
                       <StudioButton
@@ -262,8 +262,9 @@ export const ContactPage: React.FC = () => {
                           setSubmitted(false);
                           setName('');
                           setEmail('');
+                          setPhone('');
                           setMessage('');
-                          setHumanChallenge('');
+                          setTurnstileToken('');
                         }}
                       >
                         Send another note
@@ -324,6 +325,24 @@ export const ContactPage: React.FC = () => {
                           className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] transition-colors"
                         />
                       </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="contact-phone"
+                        className="block text-xs font-semibold text-[#0B1F3A]"
+                      >
+                        Phone / WhatsApp (optional)
+                      </label>
+                      <input
+                        id="contact-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        placeholder="+92 300 0000000"
+                        className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] transition-colors"
+                      />
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -388,39 +407,50 @@ export const ContactPage: React.FC = () => {
                       />
                     </div>
 
-                    <div className="space-y-1.5 max-w-xs">
-                      <label
-                        htmlFor="contact-check"
-                        className="block text-xs font-semibold text-[#0B1F3A]"
-                      >
-                        Quick spam check: What is {challengePair.a} + {challengePair.b}?
-                      </label>
-                      <input
-                        id="contact-check"
-                        type="number"
-                        inputMode="numeric"
-                        required
-                        value={humanChallenge}
-                        onChange={(e) => setHumanChallenge(e.target.value)}
-                        placeholder="Answer"
-                        className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] focus:border-[#0B1F3A] transition-colors"
-                      />
-                    </div>
+                    {turnstileSiteKey && (
+                      <div className="space-y-1.5">
+                        <span className="block text-xs font-semibold text-[#0B1F3A]">
+                          Human check
+                        </span>
+                        <TurnstileWidget
+                          ref={turnstileRef}
+                          siteKey={turnstileSiteKey}
+                          onToken={(token) => {
+                            setTurnstileToken(token);
+                            if (token && errorMsg === 'Please complete the human check') {
+                              setErrorMsg('');
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
 
                     {errorMsg && (
                       <div
                         role="alert"
-                        className="p-3.5 rounded-[8px] bg-[#F6F8FB] border border-[#0B1F3A]/30 text-sm text-[#0B1F3A]"
+                        className="p-4 rounded-[8px] bg-[#F6F8FB] border border-[#0B1F3A]/30 text-sm text-[#0B1F3A] space-y-3"
                       >
-                        {errorMsg}
+                        <p>{errorMsg}</p>
+                        {showWhatsappOnError && (
+                          <a
+                            href={waDirectUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-[8px] bg-[#0B1F3A] text-white text-xs font-semibold hover:bg-[#07152B] transition-colors"
+                          >
+                            <MessageCircle className="w-4 h-4 text-[#9CC3E8]" />
+                            <span>Message on WhatsApp</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </a>
+                        )}
                       </div>
                     )}
 
                     <StudioButton
                       type="submit"
-                      disabled={submitting}
+                      disabled={submitDisabled}
                       variant="primary-navy"
-                      magnetic
+                      magnetic={!submitDisabled}
                     >
                       {submitting ? (
                         <>
