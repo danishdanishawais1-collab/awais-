@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /api
 
-Sitemap: https://ais-pre-3j2lyetrhrtvpd6i6ikqot-584349136133.asia-east1.run.app/sitemap.xml
+Sitemap: https://www.awaisdigitalstudio.com/sitemap.xml

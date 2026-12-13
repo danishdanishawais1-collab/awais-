@@ -10,7 +10,7 @@ export const Footer: React.FC = () => {
     <footer className="bg-[#07152B] text-white border-t border-white/10">
       <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-16 md:py-20">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-8 pb-12 border-b border-white/10">
-          <div className="md:col-span-5 space-y-4">
+          <div className="md:col-span-4 space-y-4">
             <InstantLink to="/" className="font-display text-2xl font-medium text-white inline-block">
               {settings.studioName || 'Awais Digital Studio'}
             </InstantLink>
@@ -20,7 +20,7 @@ export const Footer: React.FC = () => {
             <p className="text-xs text-white/60">{settings.address}</p>
           </div>
 
-          <div className="md:col-span-3 space-y-3">
+          <div className="md:col-span-2 space-y-3">
             <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-white/50">
               Studio
             </h2>
@@ -58,7 +58,30 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          <div className="md:col-span-4 space-y-3">
+          <div className="md:col-span-3 space-y-3">
+            <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-white/50">
+              Specialties
+            </h2>
+            <ul className="space-y-2 text-sm">
+              <li>
+                <InstantLink to="/logo-design" className="editorial-link text-white/85 hover:text-white py-1">
+                  Logo Design
+                </InstantLink>
+              </li>
+              <li>
+                <InstantLink to="/brand-identity" className="editorial-link text-white/85 hover:text-white py-1">
+                  Brand Identity
+                </InstantLink>
+              </li>
+              <li>
+                <InstantLink to="/website-design-islamabad" className="editorial-link text-white/85 hover:text-white py-1">
+                  Website Design Islamabad
+                </InstantLink>
+              </li>
+            </ul>
+          </div>
+
+          <div className="md:col-span-3 space-y-3">
             <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-white/50">
               Direct Contact
             </h2>
