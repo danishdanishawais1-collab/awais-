@@ -8,10 +8,8 @@ export const loadPricingPage = () => import('../pages/PricingPage');
 export const loadProcessPage = () => import('../pages/ProcessPage');
 export const loadAboutPage = () => import('../pages/AboutPage');
 export const loadContactPage = () => import('../pages/ContactPage');
-export const loadLandingPages = () => import('../pages/LandingPages');
 export const loadLegalPages = () => import('../pages/LegalPages');
 export const loadAdminPage = () => import('../pages/AdminPage');
-export const loadAdminHealthPage = () => import('../pages/AdminHealthPage');
 
 function normalizeRouteKey(to: string): string {
   const clean = to.split('?')[0].split('#')[0] || '/';
@@ -23,15 +21,7 @@ function normalizeRouteKey(to: string): string {
   if (clean.startsWith('/process')) return '/process';
   if (clean.startsWith('/about')) return '/about';
   if (clean.startsWith('/contact')) return '/contact';
-  if (
-    clean.startsWith('/logo-design') ||
-    clean.startsWith('/brand-identity') ||
-    clean.startsWith('/website-design-islamabad')
-  ) {
-    return '/landing';
-  }
   if (clean.startsWith('/privacy') || clean.startsWith('/terms')) return '/legal';
-  if (clean === '/admin/health') return '/admin/health';
   if (clean.startsWith('/admin')) return '/admin';
   return '/legal';
 }
@@ -62,10 +52,6 @@ export function prefetchRoute(to: string): Promise<unknown> {
       return loadAboutPage();
     case '/contact':
       return loadContactPage();
-    case '/landing':
-      return loadLandingPages();
-    case '/admin/health':
-      return loadAdminHealthPage();
     case '/admin':
       return loadAdminPage();
     case '/legal':

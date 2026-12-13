@@ -18,18 +18,14 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
-  signInWithRedirect,
 } from 'firebase/auth';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import {
-  Activity,
-  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
   BookOpen,
   Bot,
-  CheckCircle2,
   Copy,
   Database,
   Download,
@@ -54,14 +50,7 @@ import {
   Tag,
   Trash2,
 } from 'lucide-react';
-import {
-  auth,
-  db,
-  handleFirestoreError,
-  isFirebaseConfigured,
-  OperationType,
-  storage,
-} from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType, storage } from '../lib/firebase';
 import { useStudioData } from '../context/StudioDataContext';
 import { PageHead } from '../components/PageHead';
 import {
@@ -153,73 +142,6 @@ function formatDate(value: any): string {
   }
 }
 
-const ADMIN_LOCKOUT_KEY = 'awais_admin_lockout_v1';
-
-interface LockoutState {
-  attempts: number;
-  lockedUntil: number;
-}
-
-function readLockoutState(): LockoutState {
-  if (typeof window === 'undefined') return { attempts: 0, lockedUntil: 0 };
-  try {
-    const raw = window.localStorage.getItem(ADMIN_LOCKOUT_KEY);
-    if (!raw) return { attempts: 0, lockedUntil: 0 };
-    const parsed = JSON.parse(raw);
-    const lockedUntil = Number(parsed?.lockedUntil) || 0;
-    if (lockedUntil > 0 && lockedUntil <= Date.now()) {
-      window.localStorage.removeItem(ADMIN_LOCKOUT_KEY);
-      return { attempts: 0, lockedUntil: 0 };
-    }
-    return {
-      attempts: Number(parsed?.attempts) || 0,
-      lockedUntil,
-    };
-  } catch {
-    return { attempts: 0, lockedUntil: 0 };
-  }
-}
-
-function writeLockoutState(state: LockoutState) {
-  if (typeof window === 'undefined') return;
-  try {
-    if (state.attempts === 0 && state.lockedUntil === 0) {
-      window.localStorage.removeItem(ADMIN_LOCKOUT_KEY);
-    } else {
-      window.localStorage.setItem(ADMIN_LOCKOUT_KEY, JSON.stringify(state));
-    }
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-function mapFirebaseAuthError(err: any): string {
-  const code = String(err?.code || '');
-  if (code === 'auth/unauthorized-domain' || code === 'auth/invalid-api-key') {
-    return 'Login is not configured for this domain. Add it in Firebase Authorized domains';
-  }
-  if (
-    code === 'auth/invalid-credential' ||
-    code === 'auth/wrong-password' ||
-    code === 'auth/user-not-found'
-  ) {
-    return 'Invalid admin email or password.';
-  }
-  if (code === 'auth/too-many-requests') {
-    return 'Too many login attempts. Please wait a few minutes and try again.';
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'Email/password sign-in is not enabled in Firebase Console yet. Use "Continue with Google" to sign in.';
-  }
-  if (code === 'auth/popup-closed-by-user') {
-    return 'Google sign-in popup was closed before completing.';
-  }
-  if (code === 'auth/network-request-failed') {
-    return 'Network error reaching Firebase Authentication. Check your connection and try again.';
-  }
-  return err?.message || 'Sign in failed. Check your credentials and try again.';
-}
-
 export const AdminPage: React.FC = () => {
   const {
     user,
@@ -247,14 +169,11 @@ export const AdminPage: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
-  const [lockoutState, setLockoutState] = useState<LockoutState>(() => readLockoutState());
 
   // Admin workspace state
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [busyMessage, setBusyMessage] = useState('');
   const [toast, setToast] = useState('');
-  const [resendBusyId, setResendBusyId] = useState<string | null>(null);
-  const [testInquiryBusy, setTestInquiryBusy] = useState(false);
 
   // Firestore collections
   const [inquiries, setInquiries] = useState<Inquiry[]>([]);
@@ -280,30 +199,6 @@ export const AdminPage: React.FC = () => {
   const [expandedInquiryTranscripts, setExpandedInquiryTranscripts] = useState<Record<string, boolean>>({});
   const [chatSearch, setChatSearch] = useState('');
   const [expandedChatIds, setExpandedChatIds] = useState<Record<string, boolean>>({});
-
-  // Support email deep links (/admin?tab=inquiries&id=inq_...)
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const tabParam = params.get('tab') as AdminTab | null;
-    const idParam = params.get('id');
-    if (tabParam && ['overview', 'inquiries', 'chat', 'knowledge', 'services', 'pricing', 'work', 'testimonials', 'clients', 'media', 'settings', 'backup'].includes(tabParam)) {
-      setActiveTab(tabParam);
-    }
-    if (idParam) {
-      setActiveTab('inquiries');
-      setInqFilter('ALL');
-      setInqSearch(idParam);
-    }
-  }, []);
-
-  // Clear stale lockout automatically once expired or after verified admin login
-  useEffect(() => {
-    if (isAdminUser) {
-      writeLockoutState({ attempts: 0, lockedUntil: 0 });
-      setLockoutState({ attempts: 0, lockedUntil: 0 });
-    }
-  }, [isAdminUser]);
 
   // Knowledge & Live Chat Test state
   const [knowledgeDraft, setKnowledgeDraft] = useState<KnowledgeDoc | null>(null);
@@ -341,7 +236,7 @@ export const AdminPage: React.FC = () => {
 
   const logActivity = useCallback(
     async (action: string, target: string) => {
-      if (!user?.email || !db) return;
+      if (!user?.email) return;
       const id = makeId('log');
       const payload: ActivityLog = {
         id,
@@ -366,7 +261,7 @@ export const AdminPage: React.FC = () => {
   );
 
   const loadAllAdminData = useCallback(async () => {
-    if (!isAdminUser || !db) return;
+    if (!isAdminUser) return;
     setBusyMessage('Loading studio records...');
     try {
       const [
@@ -595,101 +490,30 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  // Auth handlers (with 5-attempt 15-min lockout and popup -> redirect fallback)
+  // Auth handlers
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
     setAuthNotice('');
-
-    if (!isFirebaseConfigured || !auth) {
-      setAuthError('Login is not configured for this domain. Add VITE_FIREBASE_* environment variables and check Firebase Authorized domains.');
-      return;
-    }
-
-    const currentLock = readLockoutState();
-    if (currentLock.lockedUntil > Date.now()) {
-      const minsLeft = Math.max(1, Math.ceil((currentLock.lockedUntil - Date.now()) / 60000));
-      setLockoutState(currentLock);
-      setAuthError(`Too many failed sign-in attempts. Try again in ${minsLeft} minute${minsLeft === 1 ? '' : 's'}.`);
-      return;
-    }
-
     setAuthLoading(true);
     try {
       await signInWithEmailAndPassword(auth, loginEmail.trim(), loginPassword);
       setLoginPassword('');
-      writeLockoutState({ attempts: 0, lockedUntil: 0 });
-      setLockoutState({ attempts: 0, lockedUntil: 0 });
     } catch (err: any) {
-      const code = String(err?.code || '');
-      if (
-        code === 'auth/invalid-credential' ||
-        code === 'auth/wrong-password' ||
-        code === 'auth/user-not-found'
-      ) {
-        const nextAttempts = currentLock.attempts + 1;
-        const lockedUntil = nextAttempts >= 5 ? Date.now() + 15 * 60 * 1000 : 0;
-        const nextLock = { attempts: nextAttempts, lockedUntil };
-        writeLockoutState(nextLock);
-        setLockoutState(nextLock);
-        if (lockedUntil > 0) {
-          setAuthError('Too many failed sign-in attempts. Login is locked for 15 minutes.');
-        } else {
-          setAuthError(`Invalid admin email or password (${5 - nextAttempts} attempts remaining).`);
-        }
-      } else {
-        setAuthError(mapFirebaseAuthError(err));
-      }
+      setAuthError(err?.message || 'Sign in failed. Check your email and password.');
     } finally {
       setAuthLoading(false);
     }
   };
 
-  const handleGoogleLogin = async (forceRedirect = false) => {
+  const handleGoogleLogin = async () => {
     setAuthError('');
     setAuthNotice('');
-
-    if (!isFirebaseConfigured || !auth) {
-      setAuthError('Login is not configured for this domain. Add VITE_FIREBASE_* environment variables and check Firebase Authorized domains.');
-      return;
-    }
-
-    const currentLock = readLockoutState();
-    if (currentLock.lockedUntil > Date.now()) {
-      const minsLeft = Math.max(1, Math.ceil((currentLock.lockedUntil - Date.now()) / 60000));
-      setLockoutState(currentLock);
-      setAuthError(`Too many failed sign-in attempts. Try again in ${minsLeft} minute${minsLeft === 1 ? '' : 's'}.`);
-      return;
-    }
-
     setAuthLoading(true);
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-
     try {
-      if (forceRedirect) {
-        await signInWithRedirect(auth, provider);
-        return;
-      }
-      await signInWithPopup(auth, provider);
-      writeLockoutState({ attempts: 0, lockedUntil: 0 });
-      setLockoutState({ attempts: 0, lockedUntil: 0 });
+      await signInWithPopup(auth, new GoogleAuthProvider());
     } catch (err: any) {
-      const code = String(err?.code || '');
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/cancelled-popup-request' ||
-        code === 'auth/operation-not-supported-in-this-browser'
-      ) {
-        try {
-          await signInWithRedirect(auth, provider);
-          return;
-        } catch (redirectErr: any) {
-          setAuthError(mapFirebaseAuthError(redirectErr));
-        }
-      } else {
-        setAuthError(mapFirebaseAuthError(err));
-      }
+      setAuthError(err?.message || 'Google sign-in did not complete.');
     } finally {
       setAuthLoading(false);
     }
@@ -698,10 +522,6 @@ export const AdminPage: React.FC = () => {
   const handlePasswordReset = async () => {
     setAuthError('');
     setAuthNotice('');
-    if (!isFirebaseConfigured || !auth) {
-      setAuthError('Login is not configured for this domain. Check Firebase settings.');
-      return;
-    }
     if (!loginEmail.trim()) {
       setAuthError('Enter your admin email address first.');
       return;
@@ -710,20 +530,13 @@ export const AdminPage: React.FC = () => {
       await sendPasswordResetEmail(auth, loginEmail.trim());
       setAuthNotice(`Password reset link sent to ${loginEmail.trim()}.`);
     } catch (err: any) {
-      if (err?.code === 'auth/operation-not-allowed') {
-        setAuthError(
-          'Email/password reset is unavailable while Email/Password is disabled. Use "Continue with Google" instead.',
-        );
-      } else {
-        setAuthError(mapFirebaseAuthError(err));
-      }
+      setAuthError(err?.message || 'Could not send reset email.');
     }
   };
 
   // Dashboard Metrics
   const metrics = useMemo(() => {
     const newCount = inquiries.filter((i) => i.status === 'New').length;
-    const failedEmailCount = inquiries.filter((i) => i.emailStatus === 'failed').length;
     const now = new Date();
     const thisMonthCount = inquiries.filter((i) => {
       try {
@@ -743,7 +556,6 @@ export const AdminPage: React.FC = () => {
       .reduce((acc, c) => acc + (Number(c.messageCount) || 0), 0);
     return {
       newCount,
-      failedEmailCount,
       thisMonthCount,
       wonCount,
       winRate,
@@ -868,7 +680,6 @@ export const AdminPage: React.FC = () => {
     const payload = {
       name: inq.name,
       email: inq.email,
-      ...(inq.phone ? { phone: inq.phone } : {}),
       service: inq.service,
       budget: inq.budget,
       message: inq.message,
@@ -878,10 +689,6 @@ export const AdminPage: React.FC = () => {
       ...(inq.sourcePage ? { sourcePage: inq.sourcePage } : {}),
       ...(inq.source ? { source: inq.source } : {}),
       ...(inq.transcript ? { transcript: inq.transcript.slice(0, 15000) } : {}),
-      ...(inq.emailStatus ? { emailStatus: inq.emailStatus } : {}),
-      ...(inq.emailError !== undefined ? { emailError: inq.emailError } : {}),
-      ...(typeof inq.emailAttempts === 'number' ? { emailAttempts: inq.emailAttempts } : {}),
-      ...(inq.emailLastAttemptAt ? { emailLastAttemptAt: inq.emailLastAttemptAt } : {}),
       createdAt: inq.createdAt,
       updatedAt: serverTimestamp(),
     };
@@ -898,83 +705,6 @@ export const AdminPage: React.FC = () => {
       notify(`Saved changes for ${inq.name}.`);
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `inquiries/${inq.id}`);
-    }
-  };
-
-  // Resend notification email for a single inquiry via /api/admin-inquiry
-  const handleResendInquiryNotification = async (inq: Inquiry) => {
-    if (!auth?.currentUser || resendBusyId) return;
-    setResendBusyId(inq.id);
-    try {
-      const idToken = await auth.currentUser.getIdToken();
-      const res = await fetch('/api/admin-inquiry', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ action: 'resend', inquiryId: inq.id }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(body.error || 'Could not resend email notification.');
-      }
-
-      setInquiries((prev) =>
-        prev.map((item) =>
-          item.id === inq.id
-            ? {
-                ...item,
-                emailStatus: body.emailStatus || 'sent',
-                emailError: body.emailError || '',
-                emailAttempts: (item.emailAttempts || 0) + 1,
-                emailLastAttemptAt: new Date().toISOString(),
-              }
-            : item,
-        ),
-      );
-
-      if (body.emailStatus === 'sent') {
-        await logActivity('Resent inquiry email', inq.name);
-        notify(`Email notification sent for ${inq.name}.`);
-      } else {
-        notify(`Email resend failed: ${body.emailError || 'Check Resend configuration.'}`);
-      }
-    } catch (err: any) {
-      notify(err?.message || 'Resend failed.');
-    } finally {
-      setResendBusyId(null);
-    }
-  };
-
-  // Send test inquiry through /api/admin-inquiry
-  const handleSendTestInquiry = async () => {
-    if (!auth?.currentUser || testInquiryBusy) return;
-    setTestInquiryBusy(true);
-    try {
-      const idToken = await auth.currentUser.getIdToken();
-      const res = await fetch('/api/admin-inquiry', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ action: 'test' }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(body.error || 'Test inquiry failed.');
-      }
-      await loadAllAdminData();
-      if (body.emailStatus === 'sent') {
-        notify('Test inquiry saved and notification email sent.');
-      } else {
-        notify(`Test inquiry saved, but email failed: ${body.emailError || 'Check Resend API key.'}`);
-      }
-    } catch (err: any) {
-      notify(err?.message || 'Test inquiry request failed.');
-    } finally {
-      setTestInquiryBusy(false);
     }
   };
 
@@ -1392,7 +1122,6 @@ export const AdminPage: React.FC = () => {
         await setDoc(doc(db, 'inquiries', item.originalId), {
           name: p.name || 'Restored Client',
           email: p.email || 'unknown@example.com',
-          ...(p.phone ? { phone: p.phone } : {}),
           service: p.service || 'Website Design',
           budget: p.budget || 'Custom',
           message: p.message || 'Restored inquiry record.',
@@ -1400,10 +1129,6 @@ export const AdminPage: React.FC = () => {
           ...(p.sourcePage ? { sourcePage: p.sourcePage } : {}),
           ...(p.source ? { source: p.source } : {}),
           ...(p.transcript ? { transcript: String(p.transcript).slice(0, 15000) } : {}),
-          ...(p.emailStatus ? { emailStatus: p.emailStatus } : {}),
-          ...(p.emailError ? { emailError: String(p.emailError).slice(0, 400) } : {}),
-          ...(typeof p.emailAttempts === 'number' ? { emailAttempts: p.emailAttempts } : {}),
-          ...(p.emailLastAttemptAt ? { emailLastAttemptAt: p.emailLastAttemptAt } : {}),
           createdAt: serverTimestamp(),
         });
       } else {
@@ -1447,7 +1172,6 @@ export const AdminPage: React.FC = () => {
 
   // Plain Login Screen (no public links, no demo credentials)
   if (!user || !isAdminUser) {
-    const isLocked = lockoutState.lockedUntil > Date.now();
     return (
       <>
         <PageHead title="Admin | Awais Digital Studio" description="Private studio administration" noindex />
@@ -1462,15 +1186,6 @@ export const AdminPage: React.FC = () => {
                 Sign in with your administrator account to manage inquiries, projects, and pricing.
               </p>
             </div>
-
-            {!isFirebaseConfigured && (
-              <div role="alert" className="p-4 rounded-[8px] bg-[#F6F8FB] border border-[#0B1F3A]/30 text-xs text-[#0B1F3A] space-y-1">
-                <p className="font-semibold">Firebase environment configuration missing</p>
-                <p>
-                  Login is not configured for this domain. Set your VITE_FIREBASE_* variables in Vercel and check Firebase Authorized domains.
-                </p>
-              </div>
-            )}
 
             {user && !user.emailVerified && (
               <div className="p-4 rounded-[8px] bg-[#F6F8FB] border border-[#E3E9F2] space-y-3 text-sm text-[#0B1F3A]">
@@ -1515,99 +1230,83 @@ export const AdminPage: React.FC = () => {
             )}
 
             {!user && (
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    disabled={authLoading || isLocked || !isFirebaseConfigured}
-                    onClick={() => handleGoogleLogin(false)}
-                    className="w-full min-h-[46px] rounded-[8px] bg-[#0B1F3A] text-white hover:bg-[#07152B] disabled:opacity-60 text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {authLoading ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <ShieldCheck className="w-4 h-4 text-[#9CC3E8]" />
-                    )}
-                    <span>Continue with Google</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={authLoading || isLocked || !isFirebaseConfigured}
-                    onClick={() => handleGoogleLogin(true)}
-                    className="w-full text-center text-xs text-[#5B6B82] hover:text-[#0B1F3A] py-1 cursor-pointer disabled:opacity-60"
-                  >
-                    Popup blocked? Sign in with full-page redirect
-                  </button>
+              <form onSubmit={handleEmailLogin} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="admin-email" className="block text-xs font-semibold text-[#0B1F3A]">
+                    Admin email
+                  </label>
+                  <input
+                    id="admin-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="you@domain.com"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[8px] border border-[#E3E9F2] text-base text-[#0B1F3A] bg-white"
+                  />
                 </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="admin-password" className="block text-xs font-semibold text-[#0B1F3A]">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handlePasswordReset}
+                      className="text-xs text-[#5B6B82] hover:text-[#0B1F3A] cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <input
+                    id="admin-password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter password"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[8px] border border-[#E3E9F2] text-base text-[#0B1F3A] bg-white"
+                  />
+                </div>
+
+                {authError && (
+                  <p role="alert" className="text-xs text-[#0B1F3A] bg-[#F6F8FB] border border-[#0B1F3A]/30 p-3 rounded-[8px]">
+                    {authError}
+                  </p>
+                )}
+                {authNotice && (
+                  <p className="text-xs text-[#0B1F3A] bg-[#9CC3E8]/25 border border-[#9CC3E8] p-3 rounded-[8px]">
+                    {authNotice}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  className="w-full min-h-[46px] rounded-[8px] bg-[#0B1F3A] text-white text-sm font-semibold hover:bg-[#07152B] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sign in'}
+                </button>
 
                 <div className="relative py-1">
                   <div className="border-t border-[#E3E9F2]" />
                   <span className="bg-white px-2 text-xs text-[#5B6B82] absolute left-1/2 -translate-x-1/2 -top-2">
-                    or email &amp; password
+                    or
                   </span>
                 </div>
 
-                <form onSubmit={handleEmailLogin} className="space-y-4">
-                  <div className="space-y-1.5">
-                    <label htmlFor="admin-email" className="block text-xs font-semibold text-[#0B1F3A]">
-                      Admin email
-                    </label>
-                    <input
-                      id="admin-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="you@domain.com"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[8px] border border-[#E3E9F2] text-base text-[#0B1F3A] bg-white"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label htmlFor="admin-password" className="block text-xs font-semibold text-[#0B1F3A]">
-                        Password
-                      </label>
-                      <button
-                        type="button"
-                        onClick={handlePasswordReset}
-                        className="text-xs text-[#5B6B82] hover:text-[#0B1F3A] cursor-pointer"
-                      >
-                        Forgot password?
-                      </button>
-                    </div>
-                    <input
-                      id="admin-password"
-                      type="password"
-                      required
-                      autoComplete="current-password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Enter password"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 rounded-[8px] border border-[#E3E9F2] text-base text-[#0B1F3A] bg-white"
-                    />
-                  </div>
-
-                  {authError && (
-                    <p role="alert" className="text-xs text-[#0B1F3A] bg-[#F6F8FB] border border-[#0B1F3A]/30 p-3 rounded-[8px]">
-                      {authError}
-                    </p>
-                  )}
-                  {authNotice && (
-                    <p className="text-xs text-[#0B1F3A] bg-[#9CC3E8]/25 border border-[#9CC3E8] p-3 rounded-[8px]">
-                      {authNotice}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={authLoading || isLocked || !isFirebaseConfigured}
-                    className="w-full min-h-[46px] rounded-[8px] border border-[#E3E9F2] bg-white text-[#0B1F3A] hover:border-[#0B1F3A] disabled:opacity-60 text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {authLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sign in with password'}
-                  </button>
-                </form>
-              </div>
+                <button
+                  type="button"
+                  disabled={authLoading}
+                  onClick={handleGoogleLogin}
+                  className="w-full min-h-[46px] rounded-[8px] border border-[#E3E9F2] bg-white text-[#0B1F3A] hover:border-[#0B1F3A] text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Continue with Google</span>
+                </button>
+              </form>
             )}
 
             <div className="pt-2 border-t border-[#E3E9F2] text-center">
@@ -1621,14 +1320,9 @@ export const AdminPage: React.FC = () => {
     );
   }
 
-  const tabs: Array<{ id: AdminTab; label: string; badge?: string; icon: React.ReactNode }> = [
+  const tabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'Overview', icon: <ShieldCheck className="w-4 h-4" /> },
-    {
-      id: 'inquiries',
-      label: `Inquiries (${inquiries.length})`,
-      badge: metrics.newCount > 0 ? `New ${metrics.newCount}` : undefined,
-      icon: <Inbox className="w-4 h-4" />,
-    },
+    { id: 'inquiries', label: `Inquiries (${inquiries.length})`, icon: <Inbox className="w-4 h-4" /> },
     { id: 'chat', label: `Chat (${chatConversations.length})`, icon: <Bot className="w-4 h-4" /> },
     { id: 'knowledge', label: 'AI Knowledge', icon: <BookOpen className="w-4 h-4" /> },
     { id: 'services', label: 'Services', icon: <Layers className="w-4 h-4" /> },
@@ -1666,13 +1360,6 @@ export const AdminPage: React.FC = () => {
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Refresh</span>
               </button>
-              <Link
-                to="/admin/health"
-                className="min-h-[40px] px-3 rounded-[8px] border border-white/20 text-xs text-white/90 hover:bg-white/10 inline-flex items-center gap-1.5"
-              >
-                <Activity className="w-3.5 h-3.5 text-[#9CC3E8]" />
-                <span className="hidden md:inline">System health</span>
-              </Link>
               <Link
                 to="/"
                 className="min-h-[40px] px-3 rounded-[8px] border border-white/20 text-xs text-white/90 hover:bg-white/10 inline-flex items-center gap-1.5"
@@ -1713,15 +1400,6 @@ export const AdminPage: React.FC = () => {
                 >
                   {tab.icon}
                   <span>{tab.label}</span>
-                  {tab.badge && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-[5px] text-[10px] font-bold ${
-                        active ? 'bg-[#9CC3E8] text-[#07152B]' : 'bg-[#0B1F3A] text-white'
-                      }`}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -1739,31 +1417,6 @@ export const AdminPage: React.FC = () => {
 
         {/* Main Admin Content */}
         <main className="max-w-[1320px] mx-auto px-5 sm:px-8 py-8 space-y-8">
-          {metrics.failedEmailCount > 0 && (
-            <div className="bg-white border border-[#0B1F3A] rounded-[12px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-[#0B1F3A] shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-semibold text-[#0B1F3A]">
-                    {metrics.failedEmailCount} inquiry email notification{metrics.failedEmailCount === 1 ? '' : 's'} failed to send
-                  </p>
-                  <p className="text-xs text-[#5B6B82] mt-0.5">
-                    The inquiry is safely stored in Firestore. Review the error below and click &quot;Resend notification&quot; once Resend is configured.
-                  </p>
-                </div>
-              </div>
-              {activeTab !== 'inquiries' && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('inquiries')}
-                  className="min-h-[40px] px-4 rounded-[8px] bg-[#0B1F3A] text-white text-xs font-semibold shrink-0 cursor-pointer"
-                >
-                  Review inquiries
-                </button>
-              )}
-            </div>
-          )}
-
           {!hasSeededCollections && (
             <div className="bg-white border border-[#9CC3E8] rounded-[12px] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -1906,29 +1559,14 @@ export const AdminPage: React.FC = () => {
                     Track leads from first contact to won project. Session idle timeout is 30 minutes.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 self-start">
-                  <button
-                    type="button"
-                    disabled={testInquiryBusy}
-                    onClick={handleSendTestInquiry}
-                    className="min-h-[44px] px-4 py-2 rounded-[8px] bg-[#0B1F3A] text-white text-sm font-semibold inline-flex items-center gap-2 hover:bg-[#07152B] cursor-pointer disabled:opacity-60"
-                  >
-                    {testInquiryBusy ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Send className="w-4 h-4" />
-                    )}
-                    <span>{testInquiryBusy ? 'Sending test...' : 'Send test inquiry'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={exportInquiriesCsv}
-                    className="min-h-[44px] px-4 py-2 rounded-[8px] border border-[#E3E9F2] bg-white text-sm font-semibold inline-flex items-center gap-2 hover:border-[#0B1F3A] cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Export CSV</span>
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={exportInquiriesCsv}
+                  className="min-h-[44px] px-4 py-2 rounded-[8px] border border-[#E3E9F2] bg-white text-sm font-semibold inline-flex items-center gap-2 hover:border-[#0B1F3A] cursor-pointer self-start"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Export CSV</span>
+                </button>
               </div>
 
               {/* Search & Stage Filter */}
@@ -1939,7 +1577,7 @@ export const AdminPage: React.FC = () => {
                     type="search"
                     value={inqSearch}
                     onChange={(e) => setInqSearch(e.target.value)}
-                    placeholder="Search name, email, service, ID, or tag..."
+                    placeholder="Search name, email, service, or tag..."
                     className="w-full min-h-[44px] pl-10 pr-4 rounded-[8px] border border-[#E3E9F2] text-sm"
                   />
                 </div>
@@ -1989,34 +1627,10 @@ export const AdminPage: React.FC = () => {
                                   {inq.source}
                                 </span>
                               )}
-                              {inq.emailStatus === 'sent' && (
-                                <span className="text-xs font-medium text-[#0B1F3A] bg-[#9CC3E8]/25 border border-[#9CC3E8] px-2 py-0.5 rounded-[6px] inline-flex items-center gap-1">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  <span>Email sent</span>
-                                </span>
-                              )}
-                              {inq.emailStatus === 'failed' && (
-                                <span className="text-xs font-semibold text-[#0B1F3A] bg-[#F6F8FB] border border-[#0B1F3A] px-2 py-0.5 rounded-[6px] inline-flex items-center gap-1">
-                                  <AlertTriangle className="w-3 h-3" />
-                                  <span>Email failed</span>
-                                </span>
-                              )}
-                              {inq.emailStatus === 'pending' && (
-                                <span className="text-xs font-medium text-[#5B6B82] border border-[#E3E9F2] px-2 py-0.5 rounded-[6px]">
-                                  Email pending
-                                </span>
-                              )}
                             </div>
                             <p className="text-sm text-[#5B6B82]">
-                              {inq.email}
-                              {inq.phone ? ` · ${inq.phone}` : ''} · {inq.service} ·{' '}
-                              <strong className="text-[#0B1F3A]">{inq.budget}</strong>
+                              {inq.email} · {inq.service} · <strong className="text-[#0B1F3A]">{inq.budget}</strong>
                             </p>
-                            {inq.emailStatus === 'failed' && inq.emailError && (
-                              <p className="text-xs text-[#5B6B82]">
-                                Delivery note: {inq.emailError}
-                              </p>
-                            )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
@@ -2033,20 +1647,6 @@ export const AdminPage: React.FC = () => {
                                 </option>
                               ))}
                             </select>
-
-                            <button
-                              type="button"
-                              disabled={resendBusyId === inq.id}
-                              onClick={() => handleResendInquiryNotification(inq)}
-                              className="min-h-[40px] px-3 rounded-[8px] border border-[#E3E9F2] text-[#0B1F3A] text-xs font-semibold inline-flex items-center gap-1.5 hover:border-[#0B1F3A] cursor-pointer disabled:opacity-60"
-                            >
-                              {resendBusyId === inq.id ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <RefreshCw className="w-3.5 h-3.5" />
-                              )}
-                              <span>Resend notification</span>
-                            </button>
 
                             <a
                               href={`mailto:${inq.email}?subject=${mailSubject}&body=${mailBody}`}
@@ -3707,37 +3307,12 @@ export const AdminPage: React.FC = () => {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#5B6B82]">Primary website URL</label>
-                    <input
-                      type="url"
-                      value={settingsForm.siteUrl || ''}
-                      onChange={(e) =>
-                        setSettingsForm({ ...settingsForm, siteUrl: e.target.value })
-                      }
-                      placeholder="https://www.awaisdigitalstudio.com"
-                      className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#5B6B82]">Public contact email</label>
+                    <label className="text-xs font-semibold text-[#5B6B82]">Contact email</label>
                     <input
                       required
                       type="email"
                       value={settingsForm.email}
                       onChange={(e) => setSettingsForm({ ...settingsForm, email: e.target.value })}
-                      className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#5B6B82]">
-                      Inquiry notification emails (up to 2, comma-separated)
-                    </label>
-                    <input
-                      value={settingsForm.notifyEmails || ''}
-                      onChange={(e) =>
-                        setSettingsForm({ ...settingsForm, notifyEmails: e.target.value })
-                      }
-                      placeholder="danishdanishawais1@gmail.com, backup@domain.com"
                       className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
                     />
                   </div>
@@ -3802,44 +3377,6 @@ export const AdminPage: React.FC = () => {
                       className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#5B6B82]">Behance URL</label>
-                    <input
-                      value={settingsForm.behanceUrl || ''}
-                      onChange={(e) =>
-                        setSettingsForm({ ...settingsForm, behanceUrl: e.target.value })
-                      }
-                      placeholder="https://www.behance.net/..."
-                      className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#5B6B82]">Pinterest URL</label>
-                    <input
-                      value={settingsForm.pinterestUrl || ''}
-                      onChange={(e) =>
-                        setSettingsForm({ ...settingsForm, pinterestUrl: e.target.value })
-                      }
-                      placeholder="https://www.pinterest.com/..."
-                      className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
-                    />
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-[10px] bg-[#F6F8FB] border border-[#E3E9F2]">
-                  <label className="inline-flex items-center gap-2.5 text-sm font-medium text-[#0B1F3A] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settingsForm.visitorConfirmationEnabled !== false}
-                      onChange={(e) =>
-                        setSettingsForm({
-                          ...settingsForm,
-                          visitorConfirmationEnabled: e.target.checked,
-                        })
-                      }
-                    />
-                    <span>Send automatic confirmation email to visitors after inquiry submission</span>
-                  </label>
                 </div>
 
                 {/* Logo & Founder Photo Upload */}
@@ -4153,91 +3690,50 @@ export const AdminPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Search Console Verification */}
-              <div className="bg-white border border-[#E3E9F2] rounded-[12px] p-6 space-y-4">
-                <div>
-                  <h2 className="font-display text-xl text-[#0B1F3A]">Search console verification</h2>
-                  <p className="text-xs text-[#5B6B82] mt-1">
-                    Optional ownership tokens rendered as meta verification tags for Google Search Console and Bing Webmaster Tools.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#5B6B82]">
-                      Google Search Console verification token
-                    </label>
-                    <input
-                      value={settingsForm.googleSiteVerification || ''}
-                      onChange={(e) =>
-                        setSettingsForm({ ...settingsForm, googleSiteVerification: e.target.value })
-                      }
-                      placeholder="content value from google-site-verification meta tag"
-                      className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-[#5B6B82]">
-                      Bing Webmaster verification token (msvalidate.01)
-                    </label>
-                    <input
-                      value={settingsForm.bingVerification || ''}
-                      onChange={(e) =>
-                        setSettingsForm({ ...settingsForm, bingVerification: e.target.value })
-                      }
-                      placeholder="content value from msvalidate.01 meta tag"
-                      className="w-full min-h-[44px] px-3 rounded-[8px] border border-[#E3E9F2] text-sm"
-                    />
-                  </div>
-                </div>
-              </div>
-
               {/* Per-page SEO titles & descriptions */}
               <div className="bg-white border border-[#E3E9F2] rounded-[12px] p-6 space-y-4">
                 <h2 className="font-display text-xl text-[#0B1F3A]">SEO title & description per page</h2>
                 <div className="space-y-4">
-                  {Object.entries({
-                    ...(DEFAULT_SETTINGS.seoPages || {}),
-                    ...(settingsForm.seoPages || {}),
-                  }).map(([routeKey, cfg]) => (
-                    <div
-                      key={routeKey}
-                      className="p-4 rounded-[10px] bg-[#F6F8FB] border border-[#E3E9F2] space-y-2"
-                    >
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
-                        Route: {routeKey}
-                      </p>
-                      <input
-                        value={cfg.title}
-                        onChange={(e) =>
-                          setSettingsForm((prev) => ({
-                            ...prev,
-                            seoPages: {
-                              ...(DEFAULT_SETTINGS.seoPages || {}),
-                              ...(prev.seoPages || {}),
-                              [routeKey]: { ...cfg, title: e.target.value },
-                            },
-                          }))
-                        }
-                        placeholder="Page title"
-                        className="w-full min-h-[40px] px-3 rounded-[8px] border border-[#E3E9F2] bg-white text-sm"
-                      />
-                      <input
-                        value={cfg.description}
-                        onChange={(e) =>
-                          setSettingsForm((prev) => ({
-                            ...prev,
-                            seoPages: {
-                              ...(DEFAULT_SETTINGS.seoPages || {}),
-                              ...(prev.seoPages || {}),
-                              [routeKey]: { ...cfg, description: e.target.value },
-                            },
-                          }))
-                        }
-                        placeholder="Meta description"
-                        className="w-full min-h-[40px] px-3 rounded-[8px] border border-[#E3E9F2] bg-white text-sm"
-                      />
-                    </div>
-                  ))}
+                  {Object.entries(settingsForm.seoPages || DEFAULT_SETTINGS.seoPages || {}).map(
+                    ([routeKey, cfg]) => (
+                      <div
+                        key={routeKey}
+                        className="p-4 rounded-[10px] bg-[#F6F8FB] border border-[#E3E9F2] space-y-2"
+                      >
+                        <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
+                          Route: {routeKey}
+                        </p>
+                        <input
+                          value={cfg.title}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              seoPages: {
+                                ...(prev.seoPages || {}),
+                                [routeKey]: { ...cfg, title: e.target.value },
+                              },
+                            }))
+                          }
+                          placeholder="Page title"
+                          className="w-full min-h-[40px] px-3 rounded-[8px] border border-[#E3E9F2] bg-white text-sm"
+                        />
+                        <input
+                          value={cfg.description}
+                          onChange={(e) =>
+                            setSettingsForm((prev) => ({
+                              ...prev,
+                              seoPages: {
+                                ...(prev.seoPages || {}),
+                                [routeKey]: { ...cfg, description: e.target.value },
+                              },
+                            }))
+                          }
+                          placeholder="Meta description"
+                          className="w-full min-h-[40px] px-3 rounded-[8px] border border-[#E3E9F2] bg-white text-sm"
+                        />
+                      </div>
+                    ),
+                  )}
                 </div>
               </div>
             </form>

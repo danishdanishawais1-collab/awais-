@@ -82,20 +82,17 @@ export interface ChatConversation {
   firstMessage: string;
   transcript: string;
   messageCount: number;
-  turnstileVerified?: boolean;
   linkedInquiryId?: string;
   createdAt: any;
   updatedAt?: any;
 }
 
 export type InquiryStatus = 'New' | 'Contacted' | 'Quote Sent' | 'Won' | 'Lost';
-export type InquiryEmailStatus = 'sent' | 'failed' | 'pending';
 
 export interface Inquiry {
   id: string;
   name: string;
   email: string;
-  phone?: string;
   service: string;
   budget: string;
   message: string;
@@ -105,10 +102,6 @@ export interface Inquiry {
   sourcePage?: string;
   source?: 'Contact form' | 'AI chat';
   transcript?: string;
-  emailStatus?: InquiryEmailStatus;
-  emailError?: string;
-  emailAttempts?: number;
-  emailLastAttemptAt?: string;
   createdAt: any;
   updatedAt?: any;
 }
@@ -170,10 +163,7 @@ export interface PageSeoConfig {
 export interface StudioSettings {
   studioName: string;
   tagline: string;
-  siteUrl?: string;
   email: string;
-  notifyEmails?: string;
-  visitorConfirmationEnabled?: boolean;
   phone: string;
   whatsapp: string;
   address: string;
@@ -181,16 +171,12 @@ export interface StudioSettings {
   linkedinUrl?: string;
   githubUrl?: string;
   instagramUrl?: string;
-  behanceUrl?: string;
-  pinterestUrl?: string;
   logoUrl?: string;
   founderPhotoUrl?: string;
   analyticsEnabled?: boolean;
   analyticsId?: string;
   exchangeRatePKR: number;
   seoPages?: Record<string, PageSeoConfig>;
-  googleSiteVerification?: string;
-  bingVerification?: string;
   chatEnabled?: boolean;
   chatModel?: string;
   chatGreeting?: string;

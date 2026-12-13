@@ -105,7 +105,7 @@
     },
     "ChatConversation": {
       "title": "ChatConversation",
-      "description": "Visitor session transcript with the AI chat assistant (server-written, admin-readable only).",
+      "description": "Visitor session transcript with the AI chat assistant (admin-only reads).",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -114,7 +114,6 @@
         "firstMessage": { "type": "string", "minLength": 1, "maxLength": 500 },
         "transcript": { "type": "string", "minLength": 1, "maxLength": 15000 },
         "messageCount": { "type": "number" },
-        "turnstileVerified": { "type": "boolean" },
         "linkedInquiryId": { "type": "string", "minLength": 0, "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -123,15 +122,12 @@
     },
     "StudioSettings": {
       "title": "StudioSettings",
-      "description": "Studio configuration, notification recipients, social links, AI chat preferences, and SEO settings.",
+      "description": "Public studio configuration, contact channels, links, AI chat preferences, and SEO defaults.",
       "type": "object",
       "properties": {
         "studioName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "tagline": { "type": "string", "minLength": 0, "maxLength": 200 },
-        "siteUrl": { "type": "string", "maxLength": 200 },
-        "email": { "type": "string", "format": "email", "maxLength": 160 },
-        "notifyEmails": { "type": "string", "maxLength": 320 },
-        "visitorConfirmationEnabled": { "type": "boolean" },
+        "email": { "type": "string", "format": "email", "maxLength": 140 },
         "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
         "whatsapp": { "type": "string", "minLength": 5, "maxLength": 40 },
         "address": { "type": "string", "minLength": 2, "maxLength": 200 },
@@ -139,16 +135,12 @@
         "linkedinUrl": { "type": "string", "maxLength": 300 },
         "githubUrl": { "type": "string", "maxLength": 300 },
         "instagramUrl": { "type": "string", "maxLength": 300 },
-        "behanceUrl": { "type": "string", "maxLength": 300 },
-        "pinterestUrl": { "type": "string", "maxLength": 300 },
         "logoUrl": { "type": "string", "maxLength": 1000 },
         "founderPhotoUrl": { "type": "string", "maxLength": 1000 },
         "analyticsEnabled": { "type": "boolean" },
         "analyticsId": { "type": "string", "maxLength": 80 },
         "exchangeRatePKR": { "type": "number" },
         "seoPages": { "type": "object" },
-        "googleSiteVerification": { "type": "string", "maxLength": 160 },
-        "bingVerification": { "type": "string", "maxLength": 160 },
         "chatEnabled": { "type": "boolean" },
         "chatModel": { "type": "string", "maxLength": 80 },
         "chatGreeting": { "type": "string", "maxLength": 400 },
@@ -161,25 +153,20 @@
     },
     "Inquiry": {
       "title": "Inquiry",
-      "description": "Lead inquiry created server-side via /api/inquiry or /api/chat and managed by admin.",
+      "description": "Lead inquiry submitted through the public contact form or AI chat assistant.",
       "type": "object",
       "properties": {
         "name": { "type": "string", "minLength": 2, "maxLength": 120 },
         "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
-        "phone": { "type": "string", "maxLength": 40 },
         "service": { "type": "string", "minLength": 2, "maxLength": 120 },
         "budget": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "message": { "type": "string", "minLength": 5, "maxLength": 3000 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 3000 },
         "status": { "type": "string", "enum": ["New", "Contacted", "Quote Sent", "Won", "Lost"] },
         "notes": { "type": "string", "maxLength": 2000 },
         "tags": { "type": "array" },
         "sourcePage": { "type": "string", "maxLength": 120 },
         "source": { "type": "string", "enum": ["Contact form", "AI chat"] },
         "transcript": { "type": "string", "maxLength": 15000 },
-        "emailStatus": { "type": "string", "enum": ["sent", "failed", "pending"] },
-        "emailError": { "type": "string", "maxLength": 500 },
-        "emailAttempts": { "type": "number" },
-        "emailLastAttemptAt": { "type": "string", "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -260,39 +247,39 @@
   "firestore": {
     "/services/{serviceId}": {
       "schema": { "$ref": "#/entities/Service" },
-      "description": "Admin-only direct Firestore access; public content served via /api/public-data."
+      "description": "Publicly readable services catalog, editable only by admin."
     },
     "/packages/{packageId}": {
       "schema": { "$ref": "#/entities/Package" },
-      "description": "Admin-only direct Firestore access; public content served via /api/public-data."
+      "description": "Publicly readable pricing packages, editable only by admin."
     },
     "/projects_showcase/{projectId}": {
       "schema": { "$ref": "#/entities/ShowcaseProject" },
-      "description": "Admin-only direct Firestore access; public content served via /api/public-data."
+      "description": "Publicly readable portfolio showcase projects, editable only by admin."
     },
     "/testimonials/{testimonialId}": {
       "schema": { "$ref": "#/entities/Testimonial" },
-      "description": "Admin-only direct Firestore access; approved entries served via /api/public-data."
+      "description": "Client testimonials; public can read only approved entries, admin manages all."
     },
     "/faqs/{faqId}": {
       "schema": { "$ref": "#/entities/FaqItem" },
-      "description": "Admin-only direct Firestore access; public content served via /api/public-data."
+      "description": "Publicly readable pricing FAQs, editable only by admin."
     },
     "/knowledge_base/{docId}": {
       "schema": { "$ref": "#/entities/KnowledgeDoc" },
-      "description": "Admin-only direct Firestore access; read server-side for Claude prompt."
+      "description": "Publicly readable AI Knowledge base entries used to build Claude system prompt; admin edits only."
     },
     "/chat_conversations/{convId}": {
       "schema": { "$ref": "#/entities/ChatConversation" },
-      "description": "Server-written via Firebase Admin SDK; admin-only reads and deletes."
+      "description": "AI chat session transcripts; admin-only reads/list/delete; sessionToken-guarded create/update."
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StudioSettings" },
-      "description": "Admin-only direct Firestore access; sanitized public config served via /api/public-data."
+      "description": "Public studio contact, chat preferences, and SEO settings (doc id: public), editable only by admin."
     },
     "/inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/Inquiry" },
-      "description": "Server-written via /api/inquiry and /api/chat; admin-only reads, updates, and deletes."
+      "description": "Public write-only inquiry submission queue; read/update/delete restricted to admin."
     },
     "/client_projects/{clientProjectId}": {
       "schema": { "$ref": "#/entities/ClientProject" },

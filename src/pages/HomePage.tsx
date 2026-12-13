@@ -125,44 +125,19 @@ export const HomePage: React.FC = () => {
     </div>
   );
 
-  const siteUrl = (settings.siteUrl || 'https://www.awaisdigitalstudio.com').replace(/\/+$/, '');
-  const sameAs = [
-    settings.fiverrUrl,
-    settings.linkedinUrl,
-    settings.instagramUrl,
-    settings.behanceUrl,
-    settings.pinterestUrl,
-    settings.githubUrl,
-  ]
-    .map((u) => (u || '').trim())
-    .filter((u) => /^https?:\/\//i.test(u));
-
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: settings.studioName || 'Awais Digital Studio',
-    url: siteUrl,
-    logo: settings.logoUrl || `${siteUrl}/og-image.png`,
+    '@type': 'LocalBusiness',
+    name: settings.studioName,
     description: seo.description,
     email: settings.email,
     telephone: settings.phone,
     address: {
       '@type': 'PostalAddress',
-      streetAddress: settings.address || 'Blue Area',
       addressLocality: 'Islamabad',
       addressCountry: 'PK',
     },
-    contactPoint: [
-      {
-        '@type': 'ContactPoint',
-        contactType: 'customer service',
-        email: settings.email,
-        telephone: settings.phone,
-        areaServed: 'Worldwide',
-        availableLanguage: ['English', 'Urdu'],
-      },
-    ],
-    ...(sameAs.length > 0 ? { sameAs } : {}),
+    areaServed: 'Worldwide',
   };
 
   return (

@@ -12,11 +12,6 @@ import { PricingPage } from './pages/PricingPage';
 import { ProcessPage } from './pages/ProcessPage';
 import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
-import {
-  BrandIdentityPage,
-  LogoDesignPage,
-  WebsiteDesignIslamabadPage,
-} from './pages/LandingPages';
 import { NotFoundPage, PrivacyPolicyPage, TermsPage } from './pages/LegalPages';
 
 export interface PrerenderResult {
@@ -52,12 +47,6 @@ export function renderPublicRoute(url: string): PrerenderResult {
               <Route path="/process" element={<ProcessPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/contact" element={<ContactPage />} />
-              <Route path="/logo-design" element={<LogoDesignPage />} />
-              <Route path="/brand-identity" element={<BrandIdentityPage />} />
-              <Route
-                path="/website-design-islamabad"
-                element={<WebsiteDesignIslamabadPage />}
-              />
               <Route path="/privacy" element={<PrivacyPolicyPage />} />
               <Route path="/terms" element={<TermsPage />} />
               <Route path="*" element={<NotFoundPage />} />

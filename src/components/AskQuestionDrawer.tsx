@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowUpRight, MessageCircle, Send, X } from 'lucide-react';
 import { useStudioData } from '../context/StudioDataContext';
 import { usePrefersReducedMotion } from './MotionPrimitives';
-import { TurnstileWidget, type TurnstileWidgetHandle } from './TurnstileWidget';
 
 interface ChatMessage {
   id: string;
@@ -15,8 +14,27 @@ interface ChatMessage {
 interface StoredChatSession {
   sessionId: string;
   sessionToken: string;
-  sessionProof?: string;
   messages: ChatMessage[];
+}
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          theme?: 'light' | 'dark' | 'auto';
+          size?: 'normal' | 'compact' | 'flexible';
+          callback?: (token: string) => void;
+          'expired-callback'?: () => void;
+          'error-callback'?: () => void;
+        },
+      ) => string;
+      reset: (widgetId?: string) => void;
+      remove: (widgetId?: string) => void;
+    };
+  }
 }
 
 const SESSION_KEY = 'awais_chat_session_v1';
@@ -46,11 +64,9 @@ export const AskQuestionDrawer: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
-  const [turnstileSiteKey, setTurnstileSiteKey] = useState(
-    (import.meta.env.VITE_TURNSTILE_SITE_KEY || settings.turnstileSiteKey || '').trim(),
-  );
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState(settings.turnstileSiteKey || '');
+  const [turnstileRequired, setTurnstileRequired] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
-  const [sessionProof, setSessionProof] = useState('');
   const [statusError, setStatusError] = useState('');
 
   const [sessionId, setSessionId] = useState<string>('');
@@ -59,7 +75,8 @@ export const AskQuestionDrawer: React.FC = () => {
 
   const listEndRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const turnstileRef = useRef<TurnstileWidgetHandle | null>(null);
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
 
   const cleanWa = settings.whatsapp.replace(/[^0-9]/g, '');
   const waPrefillUrl = `https://wa.me/${cleanWa}?text=${encodeURIComponent(
@@ -78,7 +95,6 @@ export const AskQuestionDrawer: React.FC = () => {
         if (parsed?.sessionId && parsed?.sessionToken && Array.isArray(parsed.messages)) {
           setSessionId(parsed.sessionId);
           setSessionToken(parsed.sessionToken);
-          if (parsed.sessionProof) setSessionProof(parsed.sessionProof);
           setMessages(parsed.messages);
           return;
         }
@@ -97,15 +113,10 @@ export const AskQuestionDrawer: React.FC = () => {
   useEffect(() => {
     if (!sessionId || !sessionToken || messages.length === 0) return;
     try {
-      const payload: StoredChatSession = {
-        sessionId,
-        sessionToken,
-        ...(sessionProof ? { sessionProof } : {}),
-        messages,
-      };
+      const payload: StoredChatSession = { sessionId, sessionToken, messages };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(payload));
     } catch {}
-  }, [sessionId, sessionToken, sessionProof, messages]);
+  }, [sessionId, sessionToken, messages]);
 
   // Check server Turnstile status once when chat opens
   useEffect(() => {
@@ -115,15 +126,61 @@ export const AskQuestionDrawer: React.FC = () => {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!active || !data) return;
-        if (data.turnstileSiteKey) {
-          setTurnstileSiteKey(String(data.turnstileSiteKey).trim());
-        }
+        setTurnstileRequired(Boolean(data.turnstileRequired));
+        if (data.turnstileSiteKey) setTurnstileSiteKey(data.turnstileSiteKey);
       })
       .catch(() => {});
     return () => {
       active = false;
     };
   }, [open]);
+
+  // Load & render Cloudflare Turnstile only when site key is configured and drawer opens
+  useEffect(() => {
+    const activeSiteKey = (turnstileSiteKey || settings.turnstileSiteKey || '').trim();
+    if (!open || !activeSiteKey) return;
+
+    const renderWidget = () => {
+      if (!window.turnstile || !turnstileContainerRef.current) return;
+      if (turnstileWidgetIdRef.current) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {}
+      }
+      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: activeSiteKey,
+        theme: 'light',
+        size: 'flexible',
+        callback: (token: string) => {
+          setTurnstileToken(token);
+          setStatusError('');
+        },
+        'expired-callback': () => setTurnstileToken(''),
+        'error-callback': () => setTurnstileToken(''),
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else if (!document.getElementById('cf-turnstile-script')) {
+      const script = document.createElement('script');
+      script.id = 'cf-turnstile-script';
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = renderWidget;
+      document.head.appendChild(script);
+    }
+
+    return () => {
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        try {
+          window.turnstile.remove(turnstileWidgetIdRef.current);
+        } catch {}
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, [open, turnstileSiteKey, settings.turnstileSiteKey]);
 
   // Lock background scroll on mobile when full-screen chat drawer is open
   useEffect(() => {
@@ -143,15 +200,8 @@ export const AskQuestionDrawer: React.FC = () => {
   }, [messages, streaming, open, reduced]);
 
   const userTurns = messages.filter((m) => m.role === 'user').length;
-  const activeTurnstileKey = (
-    import.meta.env.VITE_TURNSTILE_SITE_KEY ||
-    turnstileSiteKey ||
-    settings.turnstileSiteKey ||
-    ''
-  ).trim();
-  const needsVerificationBeforeFirstMessage = Boolean(
-    activeTurnstileKey && !sessionProof && !turnstileToken,
-  );
+  const activeTurnstileKey = (turnstileSiteKey || settings.turnstileSiteKey || '').trim();
+  const needsTurnstileToken = Boolean(turnstileRequired && activeTurnstileKey && !turnstileToken);
 
   const sendMessage = async (textToSend: string) => {
     const trimmed = textToSend.trim().slice(0, MAX_MESSAGE_CHARS);
@@ -171,8 +221,8 @@ export const AskQuestionDrawer: React.FC = () => {
       return;
     }
 
-    if (needsVerificationBeforeFirstMessage) {
-      setStatusError('Please complete the human check');
+    if (needsTurnstileToken) {
+      setStatusError('Please complete the verification check below first.');
       return;
     }
 
@@ -206,21 +256,12 @@ export const AskQuestionDrawer: React.FC = () => {
           messages: historyForApi,
           sessionId,
           sessionToken,
-          sessionProof: sessionProof || undefined,
-          turnstileToken: turnstileToken || undefined,
+          turnstileToken,
         }),
       });
 
       if (!resp.ok || !resp.body) {
-        const errJson = (await resp.json().catch(() => ({}))) as {
-          code?: string;
-          error?: string;
-        };
-        if (resp.status === 403 || errJson.code === 'turnstile_failed') {
-          setSessionProof('');
-          turnstileRef.current?.reset();
-          throw new Error('Please complete the human check');
-        }
+        const errJson = await resp.json().catch(() => ({}));
         throw new Error(errJson.error || 'Assistant unavailable');
       }
 
@@ -255,9 +296,7 @@ export const AskQuestionDrawer: React.FC = () => {
           if (!payloadStr) continue;
           try {
             const evt = JSON.parse(payloadStr);
-            if (evt.type === 'verified' && typeof evt.sessionProof === 'string') {
-              setSessionProof(evt.sessionProof);
-            } else if (evt.type === 'delta' && typeof evt.text === 'string') {
+            if (evt.type === 'delta' && typeof evt.text === 'string') {
               applyDelta(evt.text);
             } else if ((evt.type === 'fallback' || evt.type === 'limit') && evt.text) {
               setMessages((prev) =>
@@ -289,13 +328,18 @@ export const AskQuestionDrawer: React.FC = () => {
       );
     } finally {
       setStreaming(false);
-      turnstileRef.current?.reset();
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        try {
+          window.turnstile.reset(turnstileWidgetIdRef.current);
+          setTurnstileToken('');
+        } catch {}
+      }
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void sendMessage(input);
+    sendMessage(input);
   };
 
   const showQuickChips = messages.length <= 1 && !streaming;
@@ -379,7 +423,7 @@ export const AskQuestionDrawer: React.FC = () => {
               </button>
             </div>
 
-            {/* Message Feed */}
+            {/* Message Feed (stable height on mobile keyboards) */}
             <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-[#F6F8FB]">
               {messages.map((m) => {
                 const isUser = m.role === 'user';
@@ -431,9 +475,8 @@ export const AskQuestionDrawer: React.FC = () => {
                     <button
                       key={chip}
                       type="button"
-                      disabled={needsVerificationBeforeFirstMessage}
-                      onClick={() => void sendMessage(chip)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-[8px] bg-white border border-[#E3E9F2] hover:border-[#0B1F3A] disabled:opacity-50 text-xs font-medium text-[#0B1F3A] transition-all duration-75 active:scale-[0.97] text-left cursor-pointer"
+                      onClick={() => sendMessage(chip)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-[8px] bg-white border border-[#E3E9F2] hover:border-[#0B1F3A] text-xs font-medium text-[#0B1F3A] transition-all duration-75 active:scale-[0.97] text-left cursor-pointer"
                     >
                       {chip}
                     </button>
@@ -444,17 +487,10 @@ export const AskQuestionDrawer: React.FC = () => {
               <div ref={listEndRef} />
             </div>
 
-            {/* Footer: Turnstile before first message + Input + Always-Visible Actions */}
+            {/* Footer: Input + Always-Visible Actions + Privacy Notice */}
             <div className="bg-white border-t border-[#E3E9F2] px-4 pt-3 pb-3.5 space-y-2.5 shrink-0">
-              {activeTurnstileKey && !sessionProof && (
-                <TurnstileWidget
-                  ref={turnstileRef}
-                  siteKey={activeTurnstileKey}
-                  onToken={(token) => {
-                    setTurnstileToken(token);
-                    if (token) setStatusError('');
-                  }}
-                />
+              {activeTurnstileKey && (
+                <div ref={turnstileContainerRef} className="min-h-[32px]" />
               )}
 
               {statusError && (
@@ -470,17 +506,13 @@ export const AskQuestionDrawer: React.FC = () => {
                   value={input}
                   maxLength={MAX_MESSAGE_CHARS}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={
-                    needsVerificationBeforeFirstMessage
-                      ? 'Complete human check above to start...'
-                      : 'Ask about logos, websites, or pricing...'
-                  }
+                  placeholder="Ask about logos, websites, or pricing..."
                   aria-label="Ask a question"
                   className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2 rounded-[8px] bg-[#F6F8FB] border border-[#E3E9F2] focus:border-[#0B1F3A] text-base sm:text-sm text-[#0B1F3A] placeholder:text-[#5B6B82]/70"
                 />
                 <button
                   type="submit"
-                  disabled={streaming || !input.trim() || needsVerificationBeforeFirstMessage}
+                  disabled={streaming || !input.trim()}
                   aria-label="Send message"
                   className="w-11 h-11 rounded-[8px] bg-[#0B1F3A] text-white inline-flex items-center justify-center disabled:opacity-45 hover:bg-[#07152B] transition-all duration-75 active:scale-[0.95] cursor-pointer shrink-0"
                 >
@@ -494,6 +526,7 @@ export const AskQuestionDrawer: React.FC = () => {
                 </p>
               )}
 
+              {/* Always-visible action bar */}
               <div className="grid grid-cols-2 gap-2">
                 <a
                   href={waPrefillUrl}
@@ -517,6 +550,7 @@ export const AskQuestionDrawer: React.FC = () => {
                 </button>
               </div>
 
+              {/* Human hand-off link + Privacy notice */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[#5B6B82]">
                 <span>
                   AI assistant. Chats may be saved to respond to your inquiry.{' '}
