@@ -80,39 +80,42 @@ export const ProjectDetailPage: React.FC = () => {
             />
           </div>
 
-          <Reveal>
-            <div className="rounded-[12px] overflow-hidden border border-[#E3E9F2]">
-              <ResponsiveImage
-                src={project.image}
-                alt={project.title}
-                aspectClass="aspect-[16/10]"
-                priority
-              />
-            </div>
-          </Reveal>
+          <div className="rounded-[12px] overflow-hidden border border-[#E3E9F2]">
+            <ResponsiveImage
+              src={project.image}
+              alt={project.title}
+              aspectClass="aspect-[16/10]"
+              priority
+              revealMask
+            />
+          </div>
 
           {/* Case Study Narrative */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pt-4">
             <div className="md:col-span-4 space-y-6">
-              <div>
-                <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
-                  Client
-                </h2>
-                <p className="text-base text-[#0B1F3A] font-medium mt-1.5">
-                  {project.client}
-                </p>
-              </div>
+              <Reveal>
+                <div>
+                  <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
+                    Client
+                  </h2>
+                  <p className="text-base text-[#0B1F3A] font-medium mt-1.5">
+                    {project.client}
+                  </p>
+                </div>
+              </Reveal>
 
-              <div>
-                <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
-                  Deliverables
-                </h2>
-                <ul className="mt-2 space-y-1.5 text-sm text-[#0B1F3A]">
-                  {project.deliverables.map((d, i) => (
-                    <li key={i}>{d}</li>
-                  ))}
-                </ul>
-              </div>
+              <Reveal delay={0.08}>
+                <div>
+                  <h2 className="font-sans text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
+                    Deliverables
+                  </h2>
+                  <ul className="mt-2 space-y-1.5 text-sm text-[#0B1F3A]">
+                    {project.deliverables.map((d, i) => (
+                      <li key={i}>{d}</li>
+                    ))}
+                  </ul>
+                </div>
+              </Reveal>
             </div>
 
             <div className="md:col-span-8 space-y-8">
@@ -139,19 +142,18 @@ export const ProjectDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Additional Gallery Images */}
+          {/* Additional Gallery Images with Clip-Path Mask Reveal */}
           {project.gallery && project.gallery.length > 1 && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6">
               {project.gallery.slice(1).map((imgUrl, idx) => (
-                <Reveal key={idx} delay={idx * 0.08}>
-                  <div className="rounded-[12px] overflow-hidden border border-[#E3E9F2]">
-                    <ResponsiveImage
-                      src={imgUrl}
-                      alt={`${project.title} detail ${idx + 2}`}
-                      aspectClass="aspect-[4/3]"
-                    />
-                  </div>
-                </Reveal>
+                <div key={idx} className="rounded-[12px] overflow-hidden border border-[#E3E9F2]">
+                  <ResponsiveImage
+                    src={imgUrl}
+                    alt={`${project.title} detail ${idx + 2}`}
+                    aspectClass="aspect-[4/3]"
+                    revealMask
+                  />
+                </div>
               ))}
             </div>
           )}
@@ -196,6 +198,7 @@ export const ProjectDetailPage: React.FC = () => {
                     alt={item.title}
                     aspectClass="aspect-[4/3]"
                     imgClassName="project-card-img"
+                    revealMask
                   />
                   <div className="p-6 space-y-1.5">
                     <span className="text-xs text-[#5B6B82]">{item.category}</span>

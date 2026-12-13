@@ -4,7 +4,9 @@ import { useStudioData } from '../context/StudioDataContext';
 import { PageHead } from '../components/PageHead';
 import { InstantLink } from '../components/InstantLink';
 import { getResponsiveImageAttrs } from '../lib/imageAttrs';
+import { loadGsapStack } from '../lib/motionEngine';
 import {
+  CountUpNumber,
   MaskedHeadline,
   Reveal,
   ResponsiveImage,
@@ -24,11 +26,17 @@ export const HomePage: React.FC = () => {
   const reduced = usePrefersReducedMotion();
   const isTouch = useIsTouchDevice();
 
+  const pageRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLElement>(null);
+  const servicesSectionRef = useRef<HTMLElement>(null);
+  const closingSectionRef = useRef<HTMLElement>(null);
   const threeWrapperRef = useRef<HTMLDivElement>(null);
+  const heroVisualInnerRef = useRef<HTMLDivElement>(null);
   const [heroScrollProgress, setHeroScrollProgress] = useState(0);
   // SSR & mobile keep showDesktop3D = false so mobile never downloads Three.js
   const [showDesktop3D, setShowDesktop3D] = useState(false);
+  const [heroTextEntered, setHeroTextEntered] = useState(true);
+  const [heroImageSettled, setHeroImageSettled] = useState(true);
 
   const featuredServices = services.filter((s) => s.active).slice(0, 3);
   const featuredProjects = (
@@ -44,6 +52,33 @@ export const HomePage: React.FC = () => {
       'Independent design and web studio in Islamabad, Pakistan, crafting clear logos, brand identities, and websites for clients worldwide.',
   };
 
+  // Subtle hero subtext/CTA stagger and 1.08 -> 1 image settle after hydration
+  useEffect(() => {
+    if (reduced) {
+      setHeroTextEntered(true);
+      setHeroImageSettled(true);
+      return;
+    }
+    setHeroTextEntered(false);
+    setHeroImageSettled(false);
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setHeroTextEntered(true);
+        setHeroImageSettled(true);
+      });
+    });
+    const safety = window.setTimeout(() => {
+      setHeroTextEntered(true);
+      setHeroImageSettled(true);
+    }, 500);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      if (raf2) window.cancelAnimationFrame(raf2);
+      window.clearTimeout(safety);
+    };
+  }, [reduced]);
+
   // Load 3D emblem only on capable non-touch desktop after first paint
   useEffect(() => {
     if (reduced || isTouch || window.innerWidth < 768) {
@@ -56,42 +91,79 @@ export const HomePage: React.FC = () => {
     return () => window.cancelAnimationFrame(rafId);
   }, [reduced, isTouch]);
 
-  // Dynamically load GSAP ScrollTrigger on desktop only
+  // GSAP ScrollTrigger: hero parallax + smooth navy <-> off-white background transitions
   useEffect(() => {
-    if (!showDesktop3D || !heroRef.current || !threeWrapperRef.current) return;
+    if (reduced || !pageRef.current) return;
 
     let cancelled = false;
     let revertCtx: (() => void) | null = null;
 
     const setupScroll = async () => {
       try {
-        const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
-          import('gsap'),
-          import('gsap/ScrollTrigger'),
-        ]);
-        if (cancelled || !heroRef.current) return;
-        gsap.registerPlugin(ScrollTrigger);
+        const { gsap, ScrollTrigger } = await loadGsapStack();
+        if (cancelled || !pageRef.current) return;
 
-        const ctx = gsap.context(() => {
-          ScrollTrigger.create({
-            trigger: heroRef.current,
-            start: 'top top',
-            end: 'bottom top',
-            scrub: true,
-            onUpdate: (self) => {
-              setHeroScrollProgress(self.progress);
-              if (threeWrapperRef.current) {
-                const p = self.progress;
-                threeWrapperRef.current.style.transform = `translate3d(0, ${p * 36}px, 0) scale(${
-                  1 - p * 0.08
-                })`;
-                threeWrapperRef.current.style.opacity = String(Math.max(0.15, 1 - p * 0.85));
-              }
-            },
-          });
-        }, heroRef);
+        const mm = gsap.matchMedia();
 
-        revertCtx = () => ctx.revert();
+        mm.add('(min-width: 768px)', () => {
+          // Hero image slight parallax & progress feed
+          if (heroRef.current && threeWrapperRef.current) {
+            ScrollTrigger.create({
+              trigger: heroRef.current,
+              start: 'top top',
+              end: 'bottom top',
+              scrub: true,
+              onUpdate: (self) => {
+                setHeroScrollProgress(self.progress);
+                if (threeWrapperRef.current) {
+                  const p = self.progress;
+                  threeWrapperRef.current.style.transform = `translate3d(0, ${p * 34}px, 0) scale(${
+                    1 - p * 0.06
+                  })`;
+                  threeWrapperRef.current.style.opacity = String(Math.max(0.2, 1 - p * 0.8));
+                }
+              },
+            });
+          }
+
+          // Background color eases from navy (#0B1F3A) to white/off-white into services section
+          if (servicesSectionRef.current) {
+            gsap.fromTo(
+              servicesSectionRef.current,
+              { backgroundColor: '#0B1F3A' },
+              {
+                backgroundColor: '#FFFFFF',
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: servicesSectionRef.current,
+                  start: 'top 92%',
+                  end: 'top 42%',
+                  scrub: true,
+                },
+              },
+            );
+          }
+
+          // Closing section softly eases toward deep navy as it approaches the footer
+          if (closingSectionRef.current) {
+            gsap.fromTo(
+              closingSectionRef.current,
+              { backgroundColor: '#FFFFFF' },
+              {
+                backgroundColor: '#0B1F3A',
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: closingSectionRef.current,
+                  start: 'bottom 85%',
+                  end: 'bottom 25%',
+                  scrub: true,
+                },
+              },
+            );
+          }
+        });
+
+        revertCtx = () => mm.revert();
       } catch {
         // Safe fallback without scroll parallax
       }
@@ -103,7 +175,7 @@ export const HomePage: React.FC = () => {
       cancelled = true;
       revertCtx?.();
     };
-  }, [showDesktop3D]);
+  }, [reduced]);
 
   const heroImgAttrs = getResponsiveImageAttrs(settings.logoUrl || HERO_FALLBACK_URL, 880, 880);
 
@@ -115,7 +187,7 @@ export const HomePage: React.FC = () => {
         sizes={heroImgAttrs.sizes}
         width={heroImgAttrs.width}
         height={heroImgAttrs.height}
-        alt="Awais Digital Studio mark"
+        alt="Awais Digital Studio monogram mark"
         loading="eager"
         decoding="sync"
         fetchPriority="high"
@@ -141,17 +213,21 @@ export const HomePage: React.FC = () => {
   };
 
   return (
-    <>
+    <div ref={pageRef}>
       <PageHead title={seo.title} description={seo.description} jsonLd={jsonLd} />
 
-      {/* 1. Navy Hero with Desktop 3D Emblem / Instant Mobile WebP */}
+      {/* 1. Navy Hero with Line-by-Line Mask & 1.08 -> 1 Visual Settle */}
       <section
         ref={heroRef}
         className="relative bg-gradient-to-b from-[#0B1F3A] to-[#07152B] text-white min-h-[100dvh] flex items-center pt-24 pb-16 md:pt-28 md:pb-24 overflow-hidden"
       >
         <div className="max-w-[1200px] w-full mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <div className="lg:col-span-7 space-y-6">
-            <p className="text-xs sm:text-sm font-medium text-[#9CC3E8] tracking-wide">
+            <p
+              className={`text-xs sm:text-sm font-medium text-[#9CC3E8] tracking-wide transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                heroTextEntered ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
+              }`}
+            >
               Awais Digital Studio · Islamabad, Pakistan
             </p>
 
@@ -165,11 +241,21 @@ export const HomePage: React.FC = () => {
               className="font-display text-[clamp(2.35rem,4.8vw,4.65rem)] leading-[1.08] font-normal text-white"
             />
 
-            <p className="text-base sm:text-lg text-[#9CC3E8]/90 max-w-xl leading-relaxed">
+            <p
+              style={{ transitionDelay: heroTextEntered ? '180ms' : '0ms' }}
+              className={`text-base sm:text-lg text-[#9CC3E8]/90 max-w-xl leading-relaxed transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                heroTextEntered ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+              }`}
+            >
               I partner directly with founders and small teams worldwide to craft memorable brand identities and clear, reliable websites.
             </p>
 
-            <div className="pt-2 flex flex-wrap items-center gap-5">
+            <div
+              style={{ transitionDelay: heroTextEntered ? '280ms' : '0ms' }}
+              className={`pt-2 flex flex-wrap items-center gap-5 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                heroTextEntered ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+              }`}
+            >
               <StudioButton to="/contact" variant="primary-light" magnetic>
                 Start a project
                 <ArrowRight className="w-4 h-4" />
@@ -185,23 +271,33 @@ export const HomePage: React.FC = () => {
 
           <div className="lg:col-span-5">
             <div ref={threeWrapperRef} className="w-full will-change-transform">
-              {showDesktop3D ? (
-                <Suspense fallback={heroImageFallback}>
-                  <HeroLogo3D
-                    logoUrl={settings.logoUrl}
-                    scrollProgress={heroScrollProgress}
-                  />
-                </Suspense>
-              ) : (
-                heroImageFallback
-              )}
+              <div
+                ref={heroVisualInnerRef}
+                className={`w-full transition-transform duration-900 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
+                  heroImageSettled ? 'scale-100' : 'scale-[1.08]'
+                }`}
+              >
+                {showDesktop3D ? (
+                  <Suspense fallback={heroImageFallback}>
+                    <HeroLogo3D
+                      logoUrl={settings.logoUrl}
+                      scrollProgress={heroScrollProgress}
+                    />
+                  </Suspense>
+                ) : (
+                  heroImageFallback
+                )}
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. Three Featured Services — Editorial Horizontal List */}
-      <section className="bg-white py-24 md:py-32 border-b border-[#E3E9F2]">
+      {/* 2. Three Featured Services — Slide-In Rows + Count-Up Numbers */}
+      <section
+        ref={servicesSectionRef}
+        className="bg-white py-24 md:py-32 border-b border-[#E3E9F2] transition-colors duration-500"
+      >
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
           <div className="lg:col-span-4 space-y-5">
             <Reveal>
@@ -228,13 +324,16 @@ export const HomePage: React.FC = () => {
 
           <div className="lg:col-span-8 divide-y divide-[#E3E9F2] border-t border-b border-[#E3E9F2]">
             {featuredServices.map((srv, index) => (
-              <Reveal key={srv.id} delay={index * 0.08}>
+              <Reveal key={srv.id} delay={index * 0.09}>
                 <article className="py-8 flex flex-col sm:flex-row sm:items-start justify-between gap-6">
                   <div className="space-y-2 max-w-xl">
                     <div className="flex items-center gap-3 text-xs text-[#5B6B82]">
-                      <span className="tabular-nums font-semibold text-[#0B1F3A]">
-                        0{index + 1}
-                      </span>
+                      <CountUpNumber
+                        value={index + 1}
+                        padZero
+                        durationMs={620}
+                        className="font-semibold text-[#0B1F3A]"
+                      />
                       <span aria-hidden="true">·</span>
                       <span>{srv.category}</span>
                       <span aria-hidden="true">·</span>
@@ -306,6 +405,7 @@ export const HomePage: React.FC = () => {
                         alt={featuredProjects[0].title}
                         aspectClass="aspect-[4/3] lg:h-full"
                         imgClassName="project-card-img"
+                        revealMask
                       />
                     </div>
                     <div className="lg:col-span-5 p-8 sm:p-10 flex flex-col justify-between gap-6">
@@ -358,6 +458,7 @@ export const HomePage: React.FC = () => {
                           alt={project.title}
                           aspectClass="aspect-[4/3]"
                           imgClassName="project-card-img"
+                          revealMask
                         />
                       </div>
                       <div className="p-7 space-y-3">
@@ -426,13 +527,13 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 5. Closing Call to Action */}
-      <section className="bg-white py-24 md:py-32">
+      {/* 5. Closing Call to Action — Background Eases Back Toward Navy Into Footer */}
+      <section ref={closingSectionRef} className="bg-white py-24 md:py-32 transition-colors duration-500">
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8">
           <Reveal>
             <div className="bg-[#F6F8FB] border border-[#E3E9F2] rounded-[12px] p-8 sm:p-14 flex flex-col md:flex-row md:items-center justify-between gap-8">
-              <div className="space-y-3 max-w-xl">
-                <h2 className="font-display text-3xl sm:text-4xl text-[#0B1F3A] leading-tight">
+              <div className="space-y-3 max-w-2xl">
+                <h2 className="font-display text-3xl sm:text-5xl text-[#0B1F3A] leading-[1.12]">
                   Ready to give your business a clearer online home?
                 </h2>
                 <p className="text-sm sm:text-base text-[#5B6B82]">
@@ -449,6 +550,6 @@ export const HomePage: React.FC = () => {
           </Reveal>
         </div>
       </section>
-    </>
+    </div>
   );
 };

@@ -29,6 +29,7 @@
     --border-hairline: #E3E9F2;
     --font-serif: 'Fraunces', Georgia, serif;
     --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+    --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   html {
@@ -44,7 +45,7 @@
     color: var(--navy);
     background-color: var(--white);
     line-height: 1.6;
-    overflow-x: hidden;
+    overflow-x: clip;
     margin: 0;
   }
 
@@ -54,29 +55,120 @@
     text-wrap: balance;
   }
 
-  /* Accessible visible keyboard focus */
   :focus-visible {
     outline: 2px solid #9CC3E8;
     outline-offset: 3px;
   }
 }
 
-/* Instant tactile tap/press response (<100ms feedback) */
+/* Instant tactile tap/press response */
 button,
 [role="button"],
 a {
   touch-action: manipulation;
 }
 
-/* Lightweight compositor reveal transitions */
+/* Hide scrollbars cleanly for horizontal mobile swipe containers */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Studio single-letter 'A' logo hover: subtle crossbar shift and 6deg tilt */
+@media (hover: hover) {
+  a:hover .studio-logo-interactive,
+  button:hover .studio-logo-interactive,
+  .studio-logo-interactive:hover {
+    transform: rotate(-6deg);
+  }
+  a:hover .studio-logo-interactive .studio-logo-crossbar,
+  button:hover .studio-logo-interactive .studio-logo-crossbar,
+  .studio-logo-interactive:hover .studio-logo-crossbar {
+    transform: translateX(2.5px);
+  }
+}
+
+/* First-visit 'A' monogram SVG draw & fill animation (0.9s) */
+@keyframes logoAStroke {
+  0% {
+    stroke-dashoffset: 110;
+    opacity: 0.4;
+  }
+  70% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.15;
+  }
+}
+
+@keyframes logoAFill {
+  0%, 58% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes logoACrossbar {
+  0%, 35% {
+    stroke-dashoffset: 24;
+    opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.logo-a-stroke {
+  stroke-dasharray: 110;
+  stroke-dashoffset: 110;
+  animation: logoAStroke 0.85s var(--ease-editorial) forwards;
+}
+
+.logo-a-fill {
+  opacity: 0;
+  animation: logoAFill 0.88s var(--ease-editorial) forwards;
+}
+
+.logo-a-crossbar-draw {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: logoACrossbar 0.85s var(--ease-editorial) forwards;
+}
+
+/* Masked line upward slide-in (transform-only, SSR-safe) */
+.masked-line-inner {
+  transition: transform 0.72s var(--ease-editorial), opacity 0.65s var(--ease-editorial);
+  will-change: transform, opacity;
+}
+
+.masked-line-inner[data-line-state="waiting"] {
+  transform: translate3d(0, 108%, 0);
+  opacity: 0;
+}
+
+.masked-line-inner[data-line-state="visible"] {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+}
+
+/* Lightweight compositor reveal transitions (only hidden post-hydration) */
 .reveal-block {
-  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.65s var(--ease-editorial), transform 0.65s var(--ease-editorial);
   will-change: opacity, transform;
 }
 
 .reveal-block[data-reveal="hidden"] {
   opacity: 0;
-  transform: translate3d(0, 18px, 0);
+  transform: translate3d(0, 22px, 0);
 }
 
 .reveal-block[data-reveal="shown"] {
@@ -84,19 +176,108 @@ a {
   transform: translate3d(0, 0, 0);
 }
 
-/* Smooth FAQ grid accordion without heavy JS height measurement */
-.faq-panel {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+/* Clip-path & subtle scale mask reveal for editorial images */
+.image-mask-wrap {
+  transition: clip-path 0.82s var(--ease-editorial), opacity 0.65s var(--ease-editorial);
+  will-change: clip-path, opacity;
 }
 
-.faq-panel[data-open="true"] {
-  grid-template-rows: 1fr;
+.image-mask-wrap[data-mask="hidden"] {
+  clip-path: inset(0 0 14% 0);
+  opacity: 0;
 }
 
-.faq-panel > div {
-  overflow: hidden;
+.image-mask-wrap[data-mask="shown"] {
+  clip-path: inset(0 0 0 0);
+  opacity: 1;
+}
+
+.image-mask-inner {
+  transition: transform 0.9s var(--ease-editorial);
+  will-change: transform;
+}
+
+.image-mask-wrap[data-mask="hidden"] .image-mask-inner {
+  transform: scale(1.07);
+}
+
+.image-mask-wrap[data-mask="shown"] .image-mask-inner {
+  transform: scale(1);
+}
+
+/* Pricing hover drawn checkmarks */
+@keyframes drawCheckPath {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pricing-check-path {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 0;
+}
+
+@media (hover: hover) {
+  .pricing-card-hover:hover .pricing-check-path {
+    animation: drawCheckPath 0.45s var(--ease-editorial) both;
+  }
+}
+
+/* Success checkmark stroke draw */
+.success-check-path {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  animation: drawCheckPath 0.58s var(--ease-editorial) 0.1s forwards;
+}
+
+/* Button tap ripple */
+@keyframes btnRipple {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.8);
+    opacity: 0;
+  }
+}
+
+.btn-ripple-wave {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  pointer-events: none;
+  z-index: 5;
+  animation: btnRipple 0.55s var(--ease-editorial) forwards;
+}
+
+/* Animated focus underline for form inputs */
+.field-underline-wrap {
+  position: relative;
+}
+
+.field-underline-wrap::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  background-color: #0B1F3A;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 0.35s var(--ease-editorial);
+  pointer-events: none;
+  border-radius: 1px;
+}
+
+.field-underline-wrap:focus-within::after {
+  transform: scaleX(1);
 }
 
 /* Custom editorial link underline animation */
@@ -117,7 +298,7 @@ a {
   background-color: currentColor;
   transform: scaleX(0);
   transform-origin: right center;
-  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.34s var(--ease-editorial);
 }
 
 @media (hover: hover) {
@@ -141,7 +322,7 @@ a {
   inset: 0;
   z-index: -1;
   transform: translateY(102%);
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.36s var(--ease-editorial);
 }
 
 .btn-sweep-light::before {
@@ -160,7 +341,7 @@ a {
 
 /* Touch-device card press state & desktop hover lift */
 .project-card-surface {
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.35s var(--ease-editorial), box-shadow 0.35s var(--ease-editorial);
 }
 
 .project-card-surface:active {
@@ -182,11 +363,11 @@ a {
 }
 
 .project-card-img {
-  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.55s var(--ease-editorial);
 }
 
 .project-card-arrow {
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  transition: transform 0.3s var(--ease-editorial), opacity 0.3s ease;
 }
 
 /* Marquee animation */
@@ -221,25 +402,50 @@ a {
 }
 
 .animate-gentle-shake {
-  animation: gentleShake 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: gentleShake 0.42s var(--ease-editorial);
 }
 
 /* Reduced motion support */
 @media (prefers-reduced-motion: reduce) {
-  .marquee-track {
-    animation: none;
+  .marquee-track,
+  .logo-a-stroke,
+  .logo-a-fill,
+  .logo-a-crossbar-draw,
+  .success-check-path,
+  .btn-ripple-wave {
+    animation: none !important;
+  }
+  .logo-a-fill {
+    opacity: 1;
+  }
+  .logo-a-stroke {
+    stroke-dashoffset: 0;
+  }
+  .logo-a-crossbar-draw {
+    stroke-dashoffset: 0;
+    opacity: 1;
   }
   .reveal-block,
-  .faq-panel,
+  .masked-line-inner,
+  .image-mask-wrap,
+  .image-mask-inner,
   .project-card-surface,
   .project-card-img,
+  .project-card-arrow,
   .btn-sweep::before,
-  .editorial-link::after {
-    transition: none !important;
+  .editorial-link::after,
+  .field-underline-wrap::after {
+    transition-duration: 0.18s !important;
   }
-  .reveal-block[data-reveal="hidden"] {
-    opacity: 1;
-    transform: none;
+  .reveal-block[data-reveal="hidden"],
+  .masked-line-inner[data-line-state="waiting"] {
+    transform: none !important;
+  }
+  .image-mask-wrap[data-mask="hidden"] {
+    clip-path: none !important;
+  }
+  .image-mask-wrap[data-mask="hidden"] .image-mask-inner {
+    transform: none !important;
   }
 }
 

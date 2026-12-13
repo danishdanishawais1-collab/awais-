@@ -1,9 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { AnimatePresence, LayoutGroup, m } from 'framer-motion';
 import { useStudioData } from '../context/StudioDataContext';
 import { PageHead } from '../components/PageHead';
 import { InstantLink } from '../components/InstantLink';
+import { loadGsapStack } from '../lib/motionEngine';
 import {
+  EDITORIAL_EASE,
   MaskedHeadline,
   Reveal,
   ResponsiveImage,
@@ -49,7 +52,8 @@ const MockupTiltCard: React.FC<{ project: PortfolioItem }> = ({ project }) => {
         isLogoMockup && !isTouch && !reduced
           ? {
               transform: `perspective(900px) rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-              transition: tilt.rx === 0 ? 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+              transition:
+                tilt.rx === 0 ? 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
             }
           : undefined
       }
@@ -61,6 +65,7 @@ const MockupTiltCard: React.FC<{ project: PortfolioItem }> = ({ project }) => {
           alt={project.title}
           aspectClass="aspect-[4/3]"
           imgClassName="project-card-img"
+          revealMask
         />
       </div>
 
@@ -99,11 +104,13 @@ const MockupTiltCard: React.FC<{ project: PortfolioItem }> = ({ project }) => {
 export const WorkPage: React.FC = () => {
   const { portfolio, settings } = useStudioData();
   const [filter, setFilter] = useState<'All' | ProjectCategory>('All');
+  const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const isTouch = useIsTouchDevice();
   const reduced = usePrefersReducedMotion();
 
   const showcaseSectionRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
 
   const sortedPortfolio = [...portfolio].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const featuredItems = sortedPortfolio.slice(0, 4);
@@ -118,43 +125,70 @@ export const WorkPage: React.FC = () => {
       'Selected brand identity, website, and online store projects from Awais Digital Studio.',
   };
 
-  // Pinned horizontal-scroll showcase dynamically loaded on desktop only
+  // Desktop pinned horizontal scroll via ScrollTrigger.matchMedia + depth parallax + counter/progress
   useEffect(() => {
     if (isTouch || reduced || !showcaseSectionRef.current || !trackRef.current) return;
-    if (window.innerWidth < 1024) return;
 
     let cancelled = false;
-    let revertCtx: (() => void) | null = null;
+    let revertMm: (() => void) | null = null;
 
     const initScroll = async () => {
       try {
-        const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
-          import('gsap'),
-          import('gsap/ScrollTrigger'),
-        ]);
+        const { gsap } = await loadGsapStack();
         if (cancelled || !showcaseSectionRef.current || !trackRef.current) return;
-        gsap.registerPlugin(ScrollTrigger);
 
-        const ctx = gsap.context(() => {
+        const mm = gsap.matchMedia();
+        mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
           const track = trackRef.current;
           if (!track) return;
-          const getScrollAmount = () => -(track.scrollWidth - window.innerWidth + 120);
 
-          gsap.to(track, {
-            x: getScrollAmount,
+          const getDistance = () => Math.max(360, track.scrollWidth - window.innerWidth + 96);
+
+          const horizontalTween = gsap.to(track, {
+            x: () => -getDistance(),
             ease: 'none',
             scrollTrigger: {
               trigger: showcaseSectionRef.current,
               start: 'top top',
-              end: () => `+=${Math.max(400, track.scrollWidth - window.innerWidth + 120)}`,
+              end: () => `+=${getDistance()}`,
               pin: true,
-              scrub: 0.8,
+              scrub: 0.85,
               invalidateOnRefresh: true,
+              onUpdate: (self) => {
+                if (progressBarRef.current) {
+                  progressBarRef.current.style.transform = `scaleX(${self.progress})`;
+                }
+                const total = Math.max(1, featuredItems.length);
+                const idx = Math.min(total - 1, Math.floor(self.progress * total));
+                setActiveSlideIndex(idx);
+              },
             },
           });
-        }, showcaseSectionRef);
 
-        revertCtx = () => ctx.revert();
+          // Image depth parallax inside each card (moves slower than card frame)
+          const innerImgs = track.querySelectorAll('.showcase-parallax-img');
+          innerImgs.forEach((imgEl) => {
+            const cardTrigger = imgEl.closest('a') || imgEl;
+            gsap.fromTo(
+              imgEl,
+              { xPercent: -5, scale: 1.09 },
+              {
+                xPercent: 5,
+                scale: 1.09,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: cardTrigger,
+                  containerAnimation: horizontalTween,
+                  start: 'left right',
+                  end: 'right left',
+                  scrub: true,
+                },
+              },
+            );
+          });
+        });
+
+        revertMm = () => mm.revert();
       } catch {}
     };
 
@@ -162,9 +196,22 @@ export const WorkPage: React.FC = () => {
 
     return () => {
       cancelled = true;
-      revertCtx?.();
+      revertMm?.();
     };
   }, [isTouch, reduced, featuredItems.length]);
+
+  // Mobile native swipe progress & counter sync
+  const handleMobileTrackScroll = () => {
+    const track = trackRef.current;
+    if (!track || window.innerWidth >= 1024) return;
+    const maxScroll = Math.max(1, track.scrollWidth - track.clientWidth);
+    const p = Math.min(1, Math.max(0, track.scrollLeft / maxScroll));
+    if (progressBarRef.current) {
+      progressBarRef.current.style.transform = `scaleX(${p})`;
+    }
+    const total = Math.max(1, featuredItems.length);
+    setActiveSlideIndex(Math.min(total - 1, Math.round(p * (total - 1))));
+  };
 
   return (
     <>
@@ -187,7 +234,7 @@ export const WorkPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Featured Horizontal Showcase (Pinned on Desktop, Snap Carousel on Mobile) */}
+      {/* Featured Horizontal Showcase (Pinned on Desktop, Native Snap Swipe on Mobile) */}
       <section
         ref={showcaseSectionRef}
         className="bg-[#0B1F3A] text-white py-16 lg:py-24 overflow-hidden"
@@ -201,14 +248,20 @@ export const WorkPage: React.FC = () => {
               Identity mockups & storefronts
             </h2>
           </div>
-          <p className="text-xs text-white/60 hidden lg:block">
-            Scroll to explore featured work
-          </p>
+
+          <div className="flex items-center gap-4 shrink-0">
+            <span className="text-xs sm:text-sm font-semibold tabular-nums text-[#9CC3E8]">
+              {String(activeSlideIndex + 1).padStart(2, '0')} /{' '}
+              {String(Math.max(1, featuredItems.length)).padStart(2, '0')}
+            </span>
+          </div>
         </div>
 
-        {/* Desktop horizontal track / Mobile snap carousel */}
+        {/* Horizontal track */}
         <div
           ref={trackRef}
+          onScroll={handleMobileTrackScroll}
+          style={{ WebkitOverflowScrolling: 'touch' }}
           className="flex gap-6 px-5 sm:px-8 lg:pl-[max(2rem,calc((100vw-1200px)/2+2rem))] overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-4 lg:pb-0 no-scrollbar"
         >
           {featuredItems.map((project, idx) => (
@@ -216,14 +269,14 @@ export const WorkPage: React.FC = () => {
               key={project.id}
               to={`/work/${project.slug}`}
               data-cursor="view"
-              className="snap-start shrink-0 w-[84vw] sm:w-[420px] lg:w-[460px] bg-[#07152B] border border-white/15 rounded-[12px] overflow-hidden group"
+              className="snap-start shrink-0 w-[84vw] sm:w-[420px] lg:w-[460px] bg-[#07152B] border border-white/15 rounded-[12px] overflow-hidden group project-card-surface"
             >
               <div className="overflow-hidden">
                 <ResponsiveImage
                   src={project.image}
                   alt={project.title}
                   aspectClass="aspect-[4/3]"
-                  imgClassName="project-card-img"
+                  imgClassName="showcase-parallax-img project-card-img will-change-transform"
                   priority={idx === 0}
                 />
               </div>
@@ -235,15 +288,29 @@ export const WorkPage: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="font-display text-xl text-white">{project.title}</h3>
-                  <ArrowRight className="w-4 h-4 text-[#9CC3E8] shrink-0" />
+                  <ArrowRight className="w-4 h-4 text-[#9CC3E8] shrink-0 project-card-arrow" />
                 </div>
               </div>
             </InstantLink>
           ))}
         </div>
+
+        {/* Horizontal showcase progress bar */}
+        <div className="max-w-[1200px] mx-auto px-5 sm:px-8 mt-8 flex items-center justify-between gap-6">
+          <div className="flex-1 h-[2px] bg-white/15 rounded-full overflow-hidden">
+            <div
+              ref={progressBarRef}
+              style={{ transform: 'scaleX(0)' }}
+              className="h-full w-full bg-[#9CC3E8] origin-left will-change-transform"
+            />
+          </div>
+          <span className="text-xs text-white/60 hidden lg:inline">
+            Scroll to move horizontally
+          </span>
+        </div>
       </section>
 
-      {/* Filterable Project Grid */}
+      {/* Filterable Project Grid with Framer Motion Layout Transitions */}
       <section className="bg-[#F6F8FB] py-24 md:py-32">
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8 space-y-12">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
@@ -251,40 +318,62 @@ export const WorkPage: React.FC = () => {
               All Case Studies
             </h2>
 
-            <div
-              role="tablist"
-              aria-label="Filter projects by category"
-              className="inline-flex flex-wrap items-center gap-1.5 p-1 bg-white border border-[#E3E9F2] rounded-[10px]"
-            >
-              {FILTERS.map((cat) => {
-                const active = filter === cat;
-                return (
-                  <button
-                    key={cat}
-                    role="tab"
-                    aria-selected={active}
-                    type="button"
-                    onClick={() => setFilter(cat)}
-                    className={`min-h-[40px] px-4 py-1.5 rounded-[8px] text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-all duration-75 active:scale-[0.97] cursor-pointer ${
-                      active
-                        ? 'bg-[#0B1F3A] text-white'
-                        : 'text-[#5B6B82] hover:text-[#0B1F3A]'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
+            <LayoutGroup id="work-filters">
+              <div
+                role="tablist"
+                aria-label="Filter projects by category"
+                className="inline-flex flex-wrap items-center gap-1.5 p-1 bg-white border border-[#E3E9F2] rounded-[10px]"
+              >
+                {FILTERS.map((cat) => {
+                  const active = filter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      role="tab"
+                      aria-selected={active}
+                      type="button"
+                      onClick={() => setFilter(cat)}
+                      className={`relative min-h-[40px] px-4 py-1.5 rounded-[8px] text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-200 cursor-pointer ${
+                        active ? 'text-white' : 'text-[#5B6B82] hover:text-[#0B1F3A]'
+                      }`}
+                    >
+                      {active && (
+                        <m.span
+                          layoutId="work-filter-pill"
+                          transition={{ duration: 0.38, ease: EDITORIAL_EASE }}
+                          className="absolute inset-0 rounded-[8px] bg-[#0B1F3A]"
+                        />
+                      )}
+                      <span className="relative z-10">{cat}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </LayoutGroup>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {filteredProjects.map((project, idx) => (
-              <Reveal key={project.id} delay={idx * 0.04}>
-                <MockupTiltCard project={project} />
-              </Reveal>
-            ))}
-          </div>
+          <m.div layout className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <AnimatePresence mode="popLayout">
+              {filteredProjects.map((project, idx) => (
+                <m.div
+                  key={project.id}
+                  layout
+                  initial={false}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.25 } }}
+                  transition={{
+                    duration: 0.5,
+                    delay: idx * 0.04,
+                    ease: EDITORIAL_EASE,
+                  }}
+                >
+                  <Reveal delay={idx * 0.04}>
+                    <MockupTiltCard project={project} />
+                  </Reveal>
+                </m.div>
+              ))}
+            </AnimatePresence>
+          </m.div>
         </div>
       </section>
     </>

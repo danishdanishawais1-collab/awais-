@@ -46,26 +46,17 @@ const StudioMonogramMesh: React.FC<MonogramGroupProps> = ({
   const groupRef = useRef<THREE.Group>(null);
   const autoAngleRef = useRef(0);
 
-  // Sculptural beveled "A" primary mark + swoosh ribbon + circular studio seal ring
-  const { aGeometry, swooshGeometry, ringGeometry } = useMemo(() => {
-    // Architectural "A" silhouette
+  // Sculptural single-letter architectural "A" monogram with precision crossbar and framing seal
+  const { aGeometry, crossbarGeometry, ringGeometry } = useMemo(() => {
     const shapeA = new THREE.Shape();
-    shapeA.moveTo(-1.05, -1.0);
-    shapeA.lineTo(-0.35, 1.08);
-    shapeA.lineTo(0.35, 1.08);
-    shapeA.lineTo(1.05, -1.0);
-    shapeA.lineTo(0.56, -1.0);
-    shapeA.lineTo(0.38, -0.44);
-    shapeA.lineTo(-0.38, -0.44);
-    shapeA.lineTo(-0.56, -1.0);
+    shapeA.moveTo(-1.08, -1.04);
+    shapeA.lineTo(-0.26, 1.08);
+    shapeA.lineTo(0.26, 1.08);
+    shapeA.lineTo(1.08, -1.04);
+    shapeA.lineTo(0.62, -1.04);
+    shapeA.lineTo(0, 0.56);
+    shapeA.lineTo(-0.62, -1.04);
     shapeA.closePath();
-
-    const holeA = new THREE.Path();
-    holeA.moveTo(-0.22, -0.02);
-    holeA.lineTo(0, 0.64);
-    holeA.lineTo(0.22, -0.02);
-    holeA.closePath();
-    shapeA.holes.push(holeA);
 
     const extrudeA = new THREE.ExtrudeGeometry(shapeA, {
       depth: 0.28,
@@ -78,29 +69,30 @@ const StudioMonogramMesh: React.FC<MonogramGroupProps> = ({
     });
     extrudeA.center();
 
-    // Accent curved ribbon across the monogram
-    const swoosh = new THREE.Shape();
-    swoosh.moveTo(-1.18, -0.58);
-    swoosh.quadraticCurveTo(-0.2, 0.08, 1.15, 0.34);
-    swoosh.quadraticCurveTo(0.05, -0.04, -0.92, -0.78);
-    swoosh.closePath();
+    // Accent light-blue crossbar
+    const bar = new THREE.Shape();
+    bar.moveTo(-0.54, -0.14);
+    bar.lineTo(0.54, -0.14);
+    bar.lineTo(0.48, 0.12);
+    bar.lineTo(-0.48, 0.12);
+    bar.closePath();
 
-    const extrudeSwoosh = new THREE.ExtrudeGeometry(swoosh, {
-      depth: 0.36,
+    const extrudeBar = new THREE.ExtrudeGeometry(bar, {
+      depth: 0.34,
       bevelEnabled: true,
       bevelSegments: 3,
       steps: 1,
       bevelSize: 0.025,
       bevelThickness: 0.025,
-      curveSegments: 24,
+      curveSegments: 16,
     });
-    extrudeSwoosh.center();
+    extrudeBar.center();
 
     // Outer architectural framing ring
     const outerRing = new THREE.Shape();
     outerRing.absarc(0, 0, 1.62, 0, Math.PI * 2, false);
     const innerRing = new THREE.Path();
-    innerRing.absarc(0, 0, 1.46, 0, Math.PI * 2, true);
+    innerRing.absarc(0, 0, 1.47, 0, Math.PI * 2, true);
     outerRing.holes.push(innerRing);
 
     const extrudeRing = new THREE.ExtrudeGeometry(outerRing, {
@@ -116,7 +108,7 @@ const StudioMonogramMesh: React.FC<MonogramGroupProps> = ({
 
     return {
       aGeometry: extrudeA,
-      swooshGeometry: extrudeSwoosh,
+      crossbarGeometry: extrudeBar,
       ringGeometry: extrudeRing,
     };
   }, []);
@@ -124,19 +116,19 @@ const StudioMonogramMesh: React.FC<MonogramGroupProps> = ({
   useEffect(() => {
     return () => {
       aGeometry.dispose();
-      swooshGeometry.dispose();
+      crossbarGeometry.dispose();
       ringGeometry.dispose();
     };
-  }, [aGeometry, swooshGeometry, ringGeometry]);
+  }, [aGeometry, crossbarGeometry, ringGeometry]);
 
   useFrame((_, delta) => {
     if (!groupRef.current) return;
     const clampedDelta = Math.min(delta, 0.05);
-    autoAngleRef.current += clampedDelta * 0.24;
+    autoAngleRef.current += clampedDelta * 0.22;
 
     const targetRotY = autoAngleRef.current + mouseRef.current.x * 0.32 + scrollProgress * 0.65;
     const targetRotX = -mouseRef.current.y * 0.2 + scrollProgress * 0.15;
-    const targetScale = 1 + scrollProgress * 0.08;
+    const targetScale = 1 + scrollProgress * 0.06;
 
     groupRef.current.rotation.y = THREE.MathUtils.damp(
       groupRef.current.rotation.y,
@@ -176,22 +168,18 @@ const StudioMonogramMesh: React.FC<MonogramGroupProps> = ({
 
   return (
     <group ref={groupRef} position={[0, 0.15, 0]}>
-      {/* Framing Ring — brushed pale silver */}
       <mesh geometry={ringGeometry} castShadow receiveShadow>
         <meshStandardMaterial color="#E3E9F2" metalness={0.82} roughness={0.24} />
       </mesh>
 
-      {/* Primary Architectural A — satin white enamel */}
       <mesh geometry={aGeometry} position={[0, 0.04, 0.03]} castShadow receiveShadow>
         <meshStandardMaterial color="#FFFFFF" metalness={0.18} roughness={0.32} />
       </mesh>
 
-      {/* Accent Curve — anodized soft light blue */}
-      <mesh geometry={swooshGeometry} position={[0.04, -0.14, 0.08]} castShadow receiveShadow>
-        <meshStandardMaterial color="#9CC3E8" metalness={0.55} roughness={0.2} />
+      <mesh geometry={crossbarGeometry} position={[0, -0.32, 0.08]} castShadow receiveShadow>
+        <meshStandardMaterial color="#9CC3E8" metalness={0.55} roughness={0.22} />
       </mesh>
 
-      {/* Subtle rear backing plate */}
       <mesh position={[0, 0, -0.12]} receiveShadow>
         <cylinderGeometry args={[1.36, 1.36, 0.06, 48]} />
         <meshStandardMaterial color="#07152B" metalness={0.4} roughness={0.65} />
@@ -311,7 +299,7 @@ export const HeroLogo3D: React.FC<HeroLogo3DProps> = ({ logoUrl, scrollProgress 
       ref={containerRef}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
-      aria-label="Interactive 3D Awais Digital Studio emblem"
+      aria-label="Interactive 3D Awais Digital Studio monogram"
       className="relative w-full aspect-square max-w-[460px] mx-auto select-none"
     >
       <Canvas

@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { PROCESS_STEPS } from '../data/defaultContent';
 import { useStudioData } from '../context/StudioDataContext';
 import { PageHead } from '../components/PageHead';
+import { loadGsapStack } from '../lib/motionEngine';
 import {
   MaskedHeadline,
   Reveal,
@@ -36,12 +37,8 @@ export const ProcessPage: React.FC = () => {
 
     const initScroll = async () => {
       try {
-        const [{ default: gsap }, { ScrollTrigger }] = await Promise.all([
-          import('gsap'),
-          import('gsap/ScrollTrigger'),
-        ]);
+        const { gsap, ScrollTrigger } = await loadGsapStack();
         if (cancelled || !containerRef.current || !lineFillRef.current) return;
-        gsap.registerPlugin(ScrollTrigger);
 
         const ctx = gsap.context(() => {
           gsap.fromTo(

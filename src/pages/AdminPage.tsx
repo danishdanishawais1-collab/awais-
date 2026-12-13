@@ -53,6 +53,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType, storage } from '../lib/firebase';
 import { useStudioData } from '../context/StudioDataContext';
 import { PageHead } from '../components/PageHead';
+import { StudioLogo } from '../components/StudioLogo';
 import {
   DEFAULT_FAQS,
   DEFAULT_KNOWLEDGE_BASE,
@@ -1178,9 +1179,12 @@ export const AdminPage: React.FC = () => {
         <div className="min-h-screen bg-[#F6F8FB] flex flex-col justify-center items-center px-5 py-12">
           <div className="w-full max-w-md bg-white border border-[#E3E9F2] rounded-[12px] p-8 space-y-6">
             <div className="space-y-1.5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
-                Awais Digital Studio
-              </p>
+              <div className="flex items-center gap-2.5 mb-2">
+                <StudioLogo variant="light-bg" size="md" interactive />
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#5B6B82]">
+                  Awais Digital Studio
+                </p>
+              </div>
               <h1 className="font-display text-3xl text-[#0B1F3A]">Studio sign in</h1>
               <p className="text-sm text-[#5B6B82]">
                 Sign in with your administrator account to manage inquiries, projects, and pricing.
@@ -1343,6 +1347,7 @@ export const AdminPage: React.FC = () => {
         <header className="bg-[#0B1F3A] text-white border-b border-white/10">
           <div className="max-w-[1320px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
+              <StudioLogo variant="dark-bg" size="sm" interactive />
               <span className="font-display text-lg text-white truncate">
                 {settingsForm.studioName}
               </span>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowUpRight, Check, Loader2, Mail, MapPin, MessageCircle } from 'lucide-react';
+import { ArrowUpRight, Loader2, Mail, MapPin, MessageCircle } from 'lucide-react';
 import { useStudioData } from '../context/StudioDataContext';
 import { PageHead } from '../components/PageHead';
 import { MaskedHeadline, Reveal, StudioButton } from '../components/MotionPrimitives';
@@ -248,7 +248,21 @@ export const ContactPage: React.FC = () => {
                 {submitted ? (
                   <div className="py-10 text-center space-y-5 max-w-md mx-auto">
                     <div className="w-14 h-14 mx-auto rounded-full bg-[#0B1F3A] flex items-center justify-center">
-                      <Check className="w-7 h-7 text-[#9CC3E8]" aria-hidden="true" />
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        aria-hidden="true"
+                        className="w-7 h-7 text-[#9CC3E8]"
+                      >
+                        <path
+                          d="M5 12.5L9.5 17L19 7.5"
+                          stroke="currentColor"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="success-check-path"
+                        />
+                      </svg>
                     </div>
                     <h2 className="font-display text-3xl text-[#0B1F3A]">Inquiry received</h2>
                     <p className="text-sm sm:text-base text-[#5B6B82] leading-relaxed">
@@ -287,124 +301,136 @@ export const ContactPage: React.FC = () => {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                      <div className="space-y-1.5">
+                      <div className="space-y-1.5 group">
                         <label
                           htmlFor="contact-name"
-                          className="block text-xs font-semibold text-[#0B1F3A]"
+                          className="block text-xs font-semibold text-[#5B6B82] group-focus-within:text-[#0B1F3A] group-focus-within:translate-x-0.5 transition-all duration-200"
                         >
                           Your name
                         </label>
-                        <input
-                          id="contact-name"
-                          type="text"
-                          required
-                          autoComplete="name"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="Tariq Mahmood"
-                          className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] transition-colors"
-                        />
+                        <div className="field-underline-wrap">
+                          <input
+                            id="contact-name"
+                            type="text"
+                            required
+                            autoComplete="name"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            placeholder="Tariq Mahmood"
+                            className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] focus:outline-none transition-colors duration-200"
+                          />
+                        </div>
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="space-y-1.5 group">
                         <label
                           htmlFor="contact-email"
-                          className="block text-xs font-semibold text-[#0B1F3A]"
+                          className="block text-xs font-semibold text-[#5B6B82] group-focus-within:text-[#0B1F3A] group-focus-within:translate-x-0.5 transition-all duration-200"
                         >
                           Email address
                         </label>
-                        <input
-                          id="contact-email"
-                          type="email"
-                          required
-                          autoComplete="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          placeholder="you@company.com"
-                          className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] transition-colors"
-                        />
+                        <div className="field-underline-wrap">
+                          <input
+                            id="contact-email"
+                            type="email"
+                            required
+                            autoComplete="email"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            placeholder="you@company.com"
+                            className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] focus:outline-none transition-colors duration-200"
+                          />
+                        </div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                      <div className="space-y-1.5">
+                      <div className="space-y-1.5 group">
                         <label
                           htmlFor="contact-service"
-                          className="block text-xs font-semibold text-[#0B1F3A]"
+                          className="block text-xs font-semibold text-[#5B6B82] group-focus-within:text-[#0B1F3A] group-focus-within:translate-x-0.5 transition-all duration-200"
                         >
                           What do you need?
                         </label>
-                        <select
-                          id="contact-service"
-                          value={service}
-                          onChange={(e) => setService(e.target.value)}
-                          className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] focus:border-[#0B1F3A] transition-colors"
-                        >
-                          {serviceOptions.map((opt) => (
-                            <option key={opt} value={opt}>
-                              {opt}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="field-underline-wrap">
+                          <select
+                            id="contact-service"
+                            value={service}
+                            onChange={(e) => setService(e.target.value)}
+                            className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] focus:border-[#0B1F3A] focus:outline-none transition-colors duration-200"
+                          >
+                            {serviceOptions.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
-                      <div className="space-y-1.5">
+                      <div className="space-y-1.5 group">
                         <label
                           htmlFor="contact-budget"
-                          className="block text-xs font-semibold text-[#0B1F3A]"
+                          className="block text-xs font-semibold text-[#5B6B82] group-focus-within:text-[#0B1F3A] group-focus-within:translate-x-0.5 transition-all duration-200"
                         >
                           Budget range
                         </label>
-                        <select
-                          id="contact-budget"
-                          value={budget}
-                          onChange={(e) => setBudget(e.target.value)}
-                          className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] focus:border-[#0B1F3A] transition-colors"
-                        >
-                          {BUDGET_RANGES.map((range) => (
-                            <option key={range} value={range}>
-                              {range}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="field-underline-wrap">
+                          <select
+                            id="contact-budget"
+                            value={budget}
+                            onChange={(e) => setBudget(e.target.value)}
+                            className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] focus:border-[#0B1F3A] focus:outline-none transition-colors duration-200"
+                          >
+                            {BUDGET_RANGES.map((range) => (
+                              <option key={range} value={range}>
+                                {range}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 group">
                       <label
                         htmlFor="contact-message"
-                        className="block text-xs font-semibold text-[#0B1F3A]"
+                        className="block text-xs font-semibold text-[#5B6B82] group-focus-within:text-[#0B1F3A] group-focus-within:translate-x-0.5 transition-all duration-200"
                       >
                         Project details
                       </label>
-                      <textarea
-                        id="contact-message"
-                        required
-                        rows={5}
-                        value={message}
-                        onChange={(e) => setMessage(e.target.value)}
-                        placeholder="Share what your business does, any links or examples you like, and your target launch date."
-                        className="w-full px-4 py-3 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] transition-colors"
-                      />
+                      <div className="field-underline-wrap">
+                        <textarea
+                          id="contact-message"
+                          required
+                          rows={5}
+                          value={message}
+                          onChange={(e) => setMessage(e.target.value)}
+                          placeholder="Share what your business does, any links or examples you like, and your target launch date."
+                          className="w-full px-4 py-3 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] placeholder:text-[#5B6B82]/60 focus:border-[#0B1F3A] focus:outline-none transition-colors duration-200"
+                        />
+                      </div>
                     </div>
 
-                    <div className="space-y-1.5 max-w-xs">
+                    <div className="space-y-1.5 max-w-xs group">
                       <label
                         htmlFor="contact-check"
-                        className="block text-xs font-semibold text-[#0B1F3A]"
+                        className="block text-xs font-semibold text-[#5B6B82] group-focus-within:text-[#0B1F3A] group-focus-within:translate-x-0.5 transition-all duration-200"
                       >
                         Quick spam check: What is {challengePair.a} + {challengePair.b}?
                       </label>
-                      <input
-                        id="contact-check"
-                        type="number"
-                        inputMode="numeric"
-                        required
-                        value={humanChallenge}
-                        onChange={(e) => setHumanChallenge(e.target.value)}
-                        placeholder="Answer"
-                        className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] focus:border-[#0B1F3A] transition-colors"
-                      />
+                      <div className="field-underline-wrap">
+                        <input
+                          id="contact-check"
+                          type="number"
+                          inputMode="numeric"
+                          required
+                          value={humanChallenge}
+                          onChange={(e) => setHumanChallenge(e.target.value)}
+                          placeholder="Answer"
+                          className="w-full min-h-[46px] px-4 py-2.5 rounded-[8px] bg-white border border-[#E3E9F2] text-base text-[#0B1F3A] focus:border-[#0B1F3A] focus:outline-none transition-colors duration-200"
+                        />
+                      </div>
                     </div>
 
                     {errorMsg && (

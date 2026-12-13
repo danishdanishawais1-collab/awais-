@@ -1,18 +1,30 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { LazyMotion, MotionConfig } from 'framer-motion';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import {
   CustomCursor,
+  RouteTransitionCurtain,
   ScrollProgressBar,
+  StudioIntroOverlay,
   useIsTouchDevice,
   usePrefersReducedMotion,
 } from './MotionPrimitives';
+import {
+  destroyDesktopSmoothScroll,
+  initDesktopSmoothScroll,
+  refreshScrollTriggers,
+  resetRouteScrollTriggers,
+  scrollToTopInstant,
+} from '../lib/motionEngine';
 import { useStudioData } from '../context/StudioDataContext';
 
 const AskQuestionDrawer = lazy(() =>
   import('./AskQuestionDrawer').then((m) => ({ default: m.AskQuestionDrawer })),
 );
+
+const loadMotionFeatures = () => import('../lib/motionFeatures').then((m) => m.default);
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();
@@ -21,6 +33,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const { settings } = useStudioData();
   const [cookieDismissed, setCookieDismissed] = useState<boolean>(true);
   const [chatReady, setChatReady] = useState<boolean>(false);
+  const prevPathRef = useRef<string>(pathname);
 
   // Sync cookie notice on client without hydration mismatch
   useEffect(() => {
@@ -70,57 +83,45 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     };
   }, [chatReady]);
 
-  // Scroll to top immediately on route change
+  // Reset scroll & refresh ScrollTriggers cleanly on route navigation
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }, [pathname]);
-
-  // Lenis smooth scroll + GSAP ScrollTrigger on desktop only, dynamically loaded after paint
-  useEffect(() => {
-    if (isTouch || reduced || window.innerWidth < 768) return;
+    if (prevPathRef.current === pathname) return;
+    prevPathRef.current = pathname;
 
     let cancelled = false;
-    let rafId = 0;
-    let destroyLenis: (() => void) | null = null;
-
-    const initSmoothScroll = async () => {
-      try {
-        const [{ default: Lenis }, { default: gsap }, { ScrollTrigger }] = await Promise.all([
-          import('lenis'),
-          import('gsap'),
-          import('gsap/ScrollTrigger'),
-        ]);
-        if (cancelled) return;
-        gsap.registerPlugin(ScrollTrigger);
-
-        const lenis = new Lenis({
-          duration: 1.0,
-          easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-          smoothWheel: true,
-        });
-
-        lenis.on('scroll', ScrollTrigger.update);
-
-        const raf = (time: number) => {
-          lenis.raf(time);
-          rafId = window.requestAnimationFrame(raf);
-        };
-        rafId = window.requestAnimationFrame(raf);
-        destroyLenis = () => {
-          window.cancelAnimationFrame(rafId);
-          lenis.destroy();
-        };
-      } catch {
-        // Fallback smoothly to native scrolling
-      }
+    const syncRoute = async () => {
+      await resetRouteScrollTriggers();
+      if (cancelled) return;
+      scrollToTopInstant();
+      window.setTimeout(() => {
+        if (!cancelled) void refreshScrollTriggers();
+      }, 120);
     };
+    void syncRoute();
 
-    const timer = window.setTimeout(() => void initSmoothScroll(), 200);
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname]);
+
+  // Single unified Lenis + GSAP ScrollTrigger ticker on desktop only, dynamically loaded after paint
+  useEffect(() => {
+    if (isTouch || reduced || window.innerWidth < 768) {
+      void destroyDesktopSmoothScroll();
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (!cancelled) {
+        void initDesktopSmoothScroll();
+      }
+    }, 180);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      destroyLenis?.();
+      void destroyDesktopSmoothScroll();
     };
   }, [isTouch, reduced]);
 
@@ -152,39 +153,45 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-[#0B1F3A]">
-      <ScrollProgressBar />
-      <CustomCursor />
-      <Header />
+    <LazyMotion features={loadMotionFeatures}>
+      <MotionConfig reducedMotion="user">
+        <div className="min-h-screen flex flex-col bg-white text-[#0B1F3A]">
+          <StudioIntroOverlay />
+          <RouteTransitionCurtain activeKey={pathname} />
+          <ScrollProgressBar />
+          <CustomCursor />
+          <Header />
 
-      <main className="flex-1">{children}</main>
+          <main className="flex-1">{children}</main>
 
-      <Footer />
+          <Footer />
 
-      {chatReady && (
-        <Suspense fallback={null}>
-          <AskQuestionDrawer />
-        </Suspense>
-      )}
+          {chatReady && (
+            <Suspense fallback={null}>
+              <AskQuestionDrawer />
+            </Suspense>
+          )}
 
-      {settings.analyticsEnabled && !cookieDismissed && (
-        <div
-          role="region"
-          aria-label="Cookie notice"
-          className="fixed bottom-4 left-4 right-4 md:left-6 md:right-auto md:max-w-sm z-40 bg-white border border-[#E3E9F2] rounded-[10px] p-4 shadow-sm flex items-center justify-between gap-4"
-        >
-          <p className="text-xs text-[#5B6B82]">
-            This site uses basic privacy-minded analytics to understand page visits.
-          </p>
-          <button
-            type="button"
-            onClick={dismissCookie}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-[8px] bg-[#0B1F3A] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-transform duration-75 active:scale-[0.97]"
-          >
-            Okay
-          </button>
+          {settings.analyticsEnabled && !cookieDismissed && (
+            <div
+              role="region"
+              aria-label="Cookie notice"
+              className="fixed bottom-4 left-4 right-4 md:left-6 md:right-auto md:max-w-sm z-40 bg-white border border-[#E3E9F2] rounded-[10px] p-4 shadow-sm flex items-center justify-between gap-4"
+            >
+              <p className="text-xs text-[#5B6B82]">
+                This site uses basic privacy-minded analytics to understand page visits.
+              </p>
+              <button
+                type="button"
+                onClick={dismissCookie}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-[8px] bg-[#0B1F3A] text-white text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-transform duration-75 active:scale-[0.97]"
+              >
+                Okay
+              </button>
+            </div>
+          )}
         </div>
-      )}
-    </div>
+      </MotionConfig>
+    </LazyMotion>
   );
 };

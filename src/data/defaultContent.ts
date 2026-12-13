@@ -8,6 +8,8 @@ import {
   Testimonial,
 } from '../types';
 
+export const DEFAULT_SITE_URL = 'https://www.awaisdigitalstudio.com';
+
 const stationeryImg = '/images/work-stationery-960.webp';
 const packagingImg = '/images/work-packaging-960.webp';
 const signageImg = '/images/work-signage-960.webp';
@@ -18,7 +20,10 @@ const brandBookImg = '/images/work-brandbook-960.webp';
 export const DEFAULT_SETTINGS: StudioSettings = {
   studioName: 'Awais Digital Studio',
   tagline: 'Logos and websites for small businesses that want to look as good as they work.',
+  siteUrl: DEFAULT_SITE_URL,
   email: 'danishdanishawais1@gmail.com',
+  notifyEmails: 'danishdanishawais1@gmail.com',
+  visitorConfirmationEnabled: true,
   phone: '+92 333 6343580',
   whatsapp: '+92 333 6343580',
   address: 'Blue Area, Islamabad, Pakistan',
@@ -26,11 +31,15 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   linkedinUrl: '',
   githubUrl: '',
   instagramUrl: '',
+  behanceUrl: '',
+  pinterestUrl: '',
   logoUrl: '',
   founderPhotoUrl: '',
   analyticsEnabled: false,
   analyticsId: '',
   exchangeRatePKR: 280,
+  googleSiteVerification: '',
+  bingVerification: '',
   chatEnabled: true,
   chatModel: 'claude-haiku-5-5',
   chatGreeting:
@@ -78,6 +87,21 @@ export const DEFAULT_SETTINGS: StudioSettings = {
       title: 'Contact | Awais Digital Studio',
       description:
         'Start a project or ask a question. Reach Awais Digital Studio by form, email, or WhatsApp.',
+    },
+    '/logo-design': {
+      title: 'Custom Logo Design for Small Businesses | Awais Digital Studio',
+      description:
+        'Clean, original logo design starting at $250 USD with vector source files, typography pairing, and fast 1-2 week delivery.',
+    },
+    '/brand-identity': {
+      title: 'Brand Identity Design & Stationery | Awais Digital Studio',
+      description:
+        'Cohesive brand identity systems including logo marks, colors, fonts, business cards, and social kits for growing businesses.',
+    },
+    '/website-design-islamabad': {
+      title: 'Website Design in Islamabad & Worldwide | Awais Digital Studio',
+      description:
+        'Mobile-ready custom business websites and online stores built in Islamabad, Pakistan for local and international clients.',
     },
   },
 };
@@ -567,4 +591,3 @@ export const DEFAULT_KNOWLEDGE_BASE: KnowledgeDoc[] = [
     order: 4,
   },
 ];
-

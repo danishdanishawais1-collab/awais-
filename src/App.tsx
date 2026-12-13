@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { StudioDataProvider } from './context/StudioDataContext';
 import { Layout } from './components/Layout';
 import {
+  getPreloadedComponent,
   loadAboutPage,
   loadAdminPage,
   loadContactPage,
@@ -15,22 +16,38 @@ import {
   loadWorkPage,
 } from './lib/routePrefetch';
 
-const HomePage = lazy(() => loadHomePage().then((m) => ({ default: m.HomePage })));
-const ServicesPage = lazy(() => loadServicesPage().then((m) => ({ default: m.ServicesPage })));
-const WorkPage = lazy(() => loadWorkPage().then((m) => ({ default: m.WorkPage })));
-const ProjectDetailPage = lazy(() =>
-  loadProjectDetailPage().then((m) => ({ default: m.ProjectDetailPage })),
-);
-const PricingPage = lazy(() => loadPricingPage().then((m) => ({ default: m.PricingPage })));
-const ProcessPage = lazy(() => loadProcessPage().then((m) => ({ default: m.ProcessPage })));
-const AboutPage = lazy(() => loadAboutPage().then((m) => ({ default: m.AboutPage })));
-const ContactPage = lazy(() => loadContactPage().then((m) => ({ default: m.ContactPage })));
-const AdminPage = lazy(() => loadAdminPage().then((m) => ({ default: m.AdminPage })));
-const PrivacyPolicyPage = lazy(() =>
+function createHydrationSafeRoute(
+  cacheKey: string,
+  loader: () => Promise<{ default: React.ComponentType<any> }>,
+): React.FC {
+  const LazyComp = lazy(loader);
+  return () => {
+    const Preloaded = getPreloadedComponent(cacheKey);
+    if (Preloaded) {
+      return <Preloaded />;
+    }
+    return <LazyComp />;
+  };
+}
+
+const HomePage = createHydrationSafeRoute('/', loadHomePage);
+const ServicesPage = createHydrationSafeRoute('/services', loadServicesPage);
+const WorkPage = createHydrationSafeRoute('/work', loadWorkPage);
+const ProjectDetailPage = createHydrationSafeRoute('/work/:slug', loadProjectDetailPage);
+const PricingPage = createHydrationSafeRoute('/pricing', loadPricingPage);
+const ProcessPage = createHydrationSafeRoute('/process', loadProcessPage);
+const AboutPage = createHydrationSafeRoute('/about', loadAboutPage);
+const ContactPage = createHydrationSafeRoute('/contact', loadContactPage);
+const AdminPage = createHydrationSafeRoute('/admin', loadAdminPage);
+const PrivacyPolicyPage = createHydrationSafeRoute('/privacy', () =>
   loadLegalPages().then((m) => ({ default: m.PrivacyPolicyPage })),
 );
-const TermsPage = lazy(() => loadLegalPages().then((m) => ({ default: m.TermsPage })));
-const NotFoundPage = lazy(() => loadLegalPages().then((m) => ({ default: m.NotFoundPage })));
+const TermsPage = createHydrationSafeRoute('/terms', () =>
+  loadLegalPages().then((m) => ({ default: m.TermsPage })),
+);
+const NotFoundPage = createHydrationSafeRoute('/404', () =>
+  loadLegalPages().then((m) => ({ default: m.NotFoundPage })),
+);
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[60dvh] flex items-center justify-center px-6 py-24">

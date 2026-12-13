@@ -94,6 +94,7 @@ export const AboutPage: React.FC = () => {
                     aspectClass="aspect-[3/4]"
                     width={896}
                     height={1200}
+                    revealMask
                   />
                 </div>
                 <figcaption className="text-xs text-[#5B6B82]">

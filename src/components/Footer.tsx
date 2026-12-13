@@ -1,5 +1,7 @@
 import React from 'react';
 import { InstantLink } from './InstantLink';
+import { Reveal } from './MotionPrimitives';
+import { StudioLogo } from './StudioLogo';
 import { useStudioData } from '../context/StudioDataContext';
 
 export const Footer: React.FC = () => {
@@ -7,12 +9,23 @@ export const Footer: React.FC = () => {
   const cleanWa = settings.whatsapp.replace(/[^0-9]/g, '');
 
   return (
-    <footer className="bg-[#07152B] text-white border-t border-white/10">
-      <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-16 md:py-20">
+    <footer className="bg-[#07152B] text-white border-t border-white/10 overflow-hidden">
+      <div className="max-w-[1200px] mx-auto px-5 sm:px-8 pt-16 pb-10 md:pt-20 md:pb-12">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 md:gap-8 pb-12 border-b border-white/10">
           <div className="md:col-span-5 space-y-4">
-            <InstantLink to="/" className="font-display text-2xl font-medium text-white inline-block">
-              {settings.studioName || 'Awais Digital Studio'}
+            <InstantLink to="/" className="font-display text-2xl font-medium text-white inline-flex items-center gap-3">
+              {settings.logoUrl ? (
+                <img
+                  src={settings.logoUrl}
+                  alt={settings.studioName}
+                  width={28}
+                  height={28}
+                  className="w-7 h-7 rounded-[6px] object-cover shrink-0"
+                />
+              ) : (
+                <StudioLogo variant="dark-bg" size="md" interactive />
+              )}
+              <span>{settings.studioName || 'Awais Digital Studio'}</span>
             </InstantLink>
             <p className="text-sm text-[#9CC3E8]/85 max-w-sm leading-relaxed">
               Independent design and web development studio in Islamabad, Pakistan, crafting logos, brand systems, and websites for small businesses worldwide.
@@ -94,7 +107,16 @@ export const Footer: React.FC = () => {
           </div>
         </div>
 
-        <div className="pt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-white/60">
+        {/* Rising Editorial Wordmark on Bottom Scroll */}
+        <div className="pt-10 pb-8 border-b border-white/10 overflow-hidden">
+          <Reveal>
+            <p className="font-display text-[clamp(2rem,6.5vw,5.25rem)] leading-[0.98] tracking-tight text-white/95 select-none">
+              {settings.studioName || 'Awais Digital Studio'}
+            </p>
+          </Reveal>
+        </div>
+
+        <div className="pt-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-white/60">
           <p>
             © {new Date().getFullYear()} {settings.studioName || 'Awais Digital Studio'}. All rights reserved.
           </p>
